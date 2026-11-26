@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diário de Obra — Gestão e Fiscalização</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Cabeçalho Principal -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="logo-icon">🏗️</span>
+      <div>
+        <h1>Diário de Obra</h1>
+        <small>Controle de Execução, Prazos, Aditivos e Atas</small>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-secondary" id="btnExportar" title="Baixar backup JSON">⬇️ Backup</button>
+      <label class="btn btn-secondary" title="Restaurar backup JSON">
+        ⬆️ Restaurar
+        <input type="file" id="inputImportar" accept=".json" hidden />
+      </label>
+      <button class="btn btn-primary" id="btnNovaObra">+ Nova Obra</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Resumo / KPIs -->
+    <section class="kpis" id="kpiContainer">
+      <div class="kpi-card">
+        <span class="kpi-label">Total de Obras</span>
+        <strong class="kpi-value" id="kpiTotal">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Em Andamento</span>
+        <strong class="kpi-value text-blue" id="kpiAndamento">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Com Atraso (Início/Fim)</span>
+        <strong class="kpi-value text-red" id="kpiAtrasadas">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Finalizadas</span>
+        <strong class="kpi-value text-green" id="kpiFinalizadas">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Investimento Total</span>
+        <strong class="kpi-value text-amber" id="kpiValorTotal">R$ 0,00</strong>
+      </div>
+    </section>
+
+    <!-- Painel de Filtros -->
+    <section class="filters-box">
+      <div class="filter-group search-group">
+        <label for="filtroBusca">Buscar (ID, AF, Agência, Objeto, Fornecedor)</label>
+        <input type="text" id="filtroBusca" placeholder="🔍 Digite para pesquisar..." />
+      </div>
+
+      <div class="filter-group">
+        <label for="filtroStatus">Status Obra</label>
+        <select id="filtroStatus">
+          <option value="">Todos os status</option>
+          <option value="planejamento">Em Planejamento</option>
+          <option value="andamento">Em Andamento</option>
+          <option value="pausado">Pausado</option>
+          <option value="finalizado">Finalizado</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="filtroEstado">Estado (UF)</label>
+        <select id="filtroEstado">
+          <option value="">Todos os estados</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="filtroCidade">Cidade</label>
+        <select id="filtroCidade">
+          <option value="">Todas as cidades</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="filtroAtraso">Situação de Prazo</label>
+        <select id="filtroAtraso">
+          <option value="">Todas</option>
+          <option value="atrasada">Com Atraso</option>
+          <option value="no_prazo">No Prazo</option>
+        </select>
+      </div>
+
+      <div class="filter-actions">
+        <button class="btn btn-ghost" id="btnLimparFiltros">Limpar</button>
+      </div>
+    </section>
+
+    <!-- Lista de Cards das Obras -->
+    <section class="obras-grid" id="obrasGrid"></section>
+  </main>
+
+  <!-- Modal Cadastro / Edição de Obra -->
+  <div class="modal-backdrop" id="modalObra">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitulo">Nova Obra</h2>
+        <button class="btn-close" id="btnFecharModal">&times;</button>
+      </div>
+
+      <form id="formObra" class="modal-body">
+        <input type="hidden" id="obraEditIndex" />
+
+        <!-- Identificação, Localização & Valor -->
+        <fieldset class="form-section">
+          <legend>1. Identificação, Localização e Valor</legend>
+          <div class="grid-3">
+            <div class="field">
+              <label for="idObra">ID da Obra *</label>
+              <input type="text" id="idObra" placeholder="Ex: OBR-2026-001" required />
+            </div>
+            <div class="field">
+              <label for="afCodigo">AF (Autorização de Fornecimento) *</label>
+              <input type="text" id="afCodigo" placeholder="Ex: AF 2026/419" required />
+            </div>
+            <div class="field">
+              <label for="statusObra">Status *</label>
+              <select id="statusObra" required>
+                <option value="planejamento">Em Planejamento</option>
+                <option value="andamento">Em Andamento</option>
+                <option value="pausado">Pausado</option>
+                <option value="finalizado">Finalizado</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label for="estadoObra">Estado (UF) *</label>
+              <select id="estadoObra" required>
+                <option value="">Selecione...</option>
+                <option value="AC">AC</option><option value="AL">AL</option><option value="AP">AP</option>
+                <option value="AM">AM</option><option value="BA">BA</option><option value="CE">CE</option>
+                <option value="DF">DF</option><option value="ES">ES</option><option value="GO">GO</option>
+                <option value="MA">MA</option><option value="MT">MT</option><option value="MS">MS</option>
+                <option value="MG">MG</option><option value="PA">PA</option><option value="PB">PB</option>
+                <option value="PR">PR</option><option value="PE">PE</option><option value="PI">PI</option>
+                <option value="RJ">RJ</option><option value="RN">RN</option><option value="RS">RS</option>
+                <option value="RO">RO</option><option value="RR">RR</option><option value="SC">SC</option>
+                <option value="SP">SP</option><option value="SE">SE</option><option value="TO">TO</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cidadeObra">Cidade *</label>
+              <input type="text" id="cidadeObra" placeholder="Ex: Januária" required />
+            </div>
+            <div class="field">
+              <label for="valorObra">Valor da Obra (R$) *</label>
+              <input type="text" id="valorObra" placeholder="R$ 0,00" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="pastaServidor">Pasta Servidor (Link)</label>
+            <input type="url" id="pastaServidor" placeholder="https://drive.google.com/..." />
+          </div>
+
+          <div class="field">
+            <label for="objetoContrato">Objeto do Contrato (Descrição da Obra) *</label>
+            <textarea id="objetoContrato" rows="2" placeholder="Ex: serviços de alteração de leiaute no imóvel..." required></textarea>
+          </div>
+        </fieldset>
+
+        <!-- Agência -->
+        <fieldset class="form-section">
+          <legend>2. Dados da Agência</legend>
+          <div class="grid-3">
+            <div class="field">
+              <label for="agenciaNome">Nome da Agência *</label>
+              <input type="text" id="agenciaNome" placeholder="Ex: Agência Januária" required />
+            </div>
+            <div class="field">
+              <label for="gerenteNome">Nome do Gerente</label>
+              <input type="text" id="gerenteNome" placeholder="Nome completo do gerente" />
+            </div>
+            <div class="field">
+              <label for="gerenteContato">Contato do Gerente</label>
+              <input type="text" id="gerenteContato" placeholder="(85) 99999-0000" />
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Fiscal -->
+        <fieldset class="form-section">
+          <legend>3. Fiscal da Obra</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="fiscalNome">Nome Completo *</label>
+              <input type="text" id="fiscalNome" required />
+            </div>
+            <div class="field">
+              <label for="fiscalMatricula">Matrícula *</label>
+              <input type="text" id="fiscalMatricula" required />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="fiscalEmail">E-mail</label>
+              <input type="email" id="fiscalEmail" placeholder="fiscal@empresa.com.br" />
+            </div>
+            <div class="field">
+              <label for="fiscalContato">Contato</label>
+              <input type="text" id="fiscalContato" placeholder="(85) 99999-0000" />
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Fornecedor -->
+        <fieldset class="form-section">
+          <legend>4. Fornecedor / Empreiteira</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="fornecedorEmpresa">Nome da Empresa *</label>
+              <input type="text" id="fornecedorEmpresa" required />
+            </div>
+            <div class="field">
+              <label for="fornecedorCnpj">CNPJ</label>
+              <input type="text" id="fornecedorCnpj" placeholder="00.000.000/0001-00" />
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="representanteNome">Nome do Representante</label>
+              <input type="text" id="representanteNome" />
+            </div>
+            <div class="field">
+              <label for="representanteContato">Contato do Representante</label>
+              <input type="text" id="representanteContato" placeholder="(85) 99999-0000" />
+            </div>
+            <div class="field">
+              <label for="representanteEmail">E-mail do Representante</label>
+              <input type="email" id="representanteEmail" placeholder="contato@fornecedor.com.br" />
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Prazos e Execução Real -->
+        <fieldset class="form-section">
+          <legend>5. Prazos Contratuais vs. Execução Real</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="prazoInicial">Data Prazo Inicial (Previsto) *</label>
+              <input type="date" id="prazoInicial" required />
+            </div>
+            <div class="field">
+              <label for="prazoFinal">Data Prazo Final (Previsto) *</label>
+              <input type="date" id="prazoFinal" required />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="realInicial">Data Inicial Real (Fornecedor começou)</label>
+              <input type="date" id="realInicial" />
+            </div>
+            <div class="field">
+              <label for="realFinal">Data Final Real (Fornecedor terminou)</label>
+              <input type="date" id="realFinal" />
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Aditivos -->
+        <fieldset class="form-section">
+          <legend>6. Aditivos Contratuais</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="teveAditivo">Teve Aditivo?</label>
+              <select id="teveAditivo">
+                <option value="nao">Não</option>
+                <option value="sim">Sim</option>
+              </select>
+            </div>
+            <div class="field" id="grupoTipoAditivo" style="display: none;">
+              <label for="tipoAditivo">Tipo de Aditivo *</label>
+              <select id="tipoAditivo">
+                <option value="prazo">Aditivo de Prazo</option>
+                <option value="valor">Aditivo de Valor</option>
+                <option value="ambos">Aditivo de Prazo e Valor</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2" id="grupoCamposAditivo" style="display: none;">
+            <div class="field" id="campoAditivoPrazo">
+              <label for="aditivoDias">Dias de Prazo (somados à data inicial)</label>
+              <input type="number" id="aditivoDias" min="0" placeholder="Ex: 75" />
+            </div>
+            <div class="field" id="campoAditivoValor">
+              <label for="aditivoValor">Valor do Aditivo (R$)</label>
+              <input type="text" id="aditivoValor" placeholder="R$ 0,00" />
+            </div>
+          </div>
+
+          <div class="field" id="grupoJustificativaAditivo" style="display: none;">
+            <label for="aditivoJustificativa">Observação / Número do Termo Aditivo</label>
+            <input type="text" id="aditivoJustificativa" placeholder="Ex: 1º Termo Aditivo - Readequação de cronograma" />
+          </div>
+        </fieldset>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btnCancelarModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Obra</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Ata de Abertura e Fases de Assinatura -->
+  <div class="modal-backdrop" id="modalAta">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalAtaTitulo">📄 Ata de Abertura de Obra</h2>
+        <button class="btn-close" id="btnFecharModalAta">&times;</button>
+      </div>
+
+      <form id="formAta" class="modal-body">
+        <input type="hidden" id="ataObraIndex" />
+
+        <!-- Controle de Fases e Assinaturas -->
+        <fieldset class="form-section section-ata-status">
+          <legend>1. Fase e Controle de Assinaturas da Ata</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ataFase">Fase da Ata *</label>
+              <select id="ataFase">
+                <option value="elaborando">🟡 Elaborando</option>
+                <option value="elaborada">🟢 Elaborada</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ataMinhaAssinatura">Minha Assinatura</label>
+              <select id="ataMinhaAssinatura">
+                <option value="nao">Não</option>
+                <option value="sim">Sim</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="ataAssinaturaFornecedor">Assinatura do Fornecedor</label>
+              <select id="ataAssinaturaFornecedor">
+                <option value="nao">Não</option>
+                <option value="sim">Sim</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ataAssinaturaFiscal">Assinatura do Fiscal (Tramitação)</label>
+              <select id="ataAssinaturaFiscal">
+                <option value="nao_iniciado">Pendente / Não encaminhada</option>
+                <option value="encaminhada_isabele">Encaminhada a Isabele</option>
+                <option value="anexada_ged">Ata anexada no GED</option>
+                <option value="ata_assinada">Ata assinada</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Dados Específicos da Reunião para Preenchimento Automático do Documento -->
+        <fieldset class="form-section">
+          <legend>2. Dados da Reunião (Preenchimento Automático da Ata)</legend>
+          <p class="hint-text">Os dados da Agência, Objeto, AF, Fornecedor, CNPJ, Representante, Fiscal e Data de Início serão puxados automaticamente do cadastro desta obra.</p>
+
+          <div class="grid-3">
+            <div class="field">
+              <label for="ataDataReuniao">Data da Reunião *</label>
+              <input type="date" id="ataDataReuniao" required />
+            </div>
+            <div class="field">
+              <label for="ataHoraReuniao">Horário da Reunião *</label>
+              <input type="time" id="ataHoraReuniao" value="10:00" required />
+            </div>
+            <div class="field">
+              <label for="ataEmailContato">E-mail de Execução</label>
+              <input type="email" id="ataEmailContato" value="1717_cotacao@bnb.gov.br" />
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label for="ataAuxiliarNome">Auxiliar / Técnico (Seu Nome)</label>
+              <input type="text" id="ataAuxiliarNome" placeholder="Ex: Francisca Nycole Lira Aguiar" />
+            </div>
+            <div class="field">
+              <label for="ataAuxiliarCargoMatricula">Cargo / Matrícula do Auxiliar</label>
+              <input type="text" id="ataAuxiliarCargoMatricula" placeholder="Ex: Arquiteta e Urbanista - C021219" />
+            </div>
+            <div class="field">
+              <label for="ataAuxiliarContato">Contato Suporte Técnico</label>
+              <input type="text" id="ataAuxiliarContato" placeholder="(85) 9 9439-7608" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="ataFiscalCargo">Cargo do Fiscal Técnico</label>
+              <input type="text" id="ataFiscalCargo" value="Engenheiro Civil" />
+            </div>
+            <div class="field">
+              <label for="ataHorarioExecucao">Horário de Execução dos Serviços</label>
+              <input type="text" id="ataHorarioExecucao" value="na semana de 08:00hs às 18:00hs, e aos finais de semana 07:00hs às 17:00hs" />
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="modal-footer modal-footer-between">
+          <button type="button" class="btn btn-secondary" id="btnGerarDocumentoAta">🖨️ Gerar / Imprimir Ata (PDF)</button>
+          <div style="display:flex; gap:10px;">
+            <button type="button" class="btn btn-ghost" id="btnCancelarModalAta">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Salvar Status da Ata</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
