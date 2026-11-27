@@ -359,7 +359,8 @@ function avaliarAtrasos(datas, aditivo) {
   const hoje = hojeISO();
   const temAditivoPrazo = aditivo.possui && (aditivo.tipo === 'prazo' || aditivo.tipo === 'ambos');
   const diasAditivo = temAditivoPrazo ? Number(aditivo.diasPrazo || 0) : 0;
-  const dataComAditivo = diasAditivo > 0 && datas.prazoInicial ? somarDias(datas.prazoInicial, diasAditivo) : null;
+  // Aditivo de prazo prorroga a partir do prazo final previsto
+  const dataComAditivo = diasAditivo > 0 && datas.prazoFinal ? somarDias(datas.prazoFinal, diasAditivo) : null;
   const limiteFinal = dataComAditivo || datas.prazoFinal;
 
   // Início
@@ -469,14 +470,10 @@ function renderizarObras() {
   const atrasoF = $('filtroAtraso').value;
 
   let atrasadas = 0;
-  let somaContratado = 0;
-  let somaAditivos = 0;
 
   const itens = obras.map((obra) => {
     const avaliacao = avaliarAtrasos(obra.datas, obra.aditivo);
     if (avaliacao.possuiAtraso) atrasadas++;
-    somaContratado += obra.valorInicial;
-    somaAditivos += valorAditivoDe(obra);
     return { obra, avaliacao };
   });
 
@@ -500,10 +497,7 @@ function renderizarObras() {
   $('kpiAndamento').textContent = obras.filter((o) => o.status === 'andamento').length;
   $('kpiAtrasadas').textContent = atrasadas;
   $('kpiFinalizadas').textContent = obras.filter((o) => o.status === 'finalizado').length;
-  $('kpiValorTotal').textContent = formatarMoeda(somaContratado + somaAditivos);
-  $('kpiValorSub').textContent = somaAditivos > 0
-    ? `${formatarMoeda(somaContratado)} contratado + ${formatarMoeda(somaAditivos)} em aditivos`
-    : 'valor contratado (sem aditivos de valor)';
+  $('kpiPausadas').textContent = obras.filter((o) => o.status === 'pausado').length;
 
   renderizarGraficoStatus();
 
@@ -598,7 +592,7 @@ function cardObraHTML(obra, av) {
           <div class="dates-box">
             <div><strong>Prazo contratual:</strong> ${formatarDataBR(obra.datas.prazoInicial)} a ${formatarDataBR(obra.datas.prazoFinal)}</div>
             ${av.dataComAditivo ? `
-              <div class="prazo-aditivado">⏱️ Com aditivo (+${av.diasAditivo} dias do início): ${formatarDataBR(av.dataComAditivo)}</div>` : ''}
+              <div class="prazo-aditivado">⏱️ Prorrogado pelo aditivo (+${av.diasAditivo} dias): até ${formatarDataBR(av.dataComAditivo)}</div>` : ''}
             <div><strong>Execução real:</strong> ${formatarDataBR(obra.datas.realInicial)} a ${formatarDataBR(obra.datas.realFinal)}</div>
             <div class="alert-atraso ${av.inicio.classe}">${av.inicio.texto}</div>
             ${av.fim ? `<div class="alert-atraso ${av.fim.classe}">${av.fim.texto}</div>` : ''}
@@ -1133,6 +1127,7 @@ function gerarHTMLAta(obra) {
             ${temAux ? `<br>${proxLetra()}) Suporte Técnico: ${a.auxiliarContato ? `${escapeHTML(a.auxiliarContato)} – ` : ''}${escapeHTML(a.auxiliarNome)}.` : ''}
           </p>
 
+          <div class="ata-encerramento">
           <p>Não tendo nada mais a registrar, a reunião foi encerrada, sendo elaborada a presente ata que segue assinada pelas partes, que leram o documento e concordaram com todos os termos.</p>
 
           <div class="ata-assinaturas">
@@ -1146,6 +1141,7 @@ function gerarHTMLAta(obra) {
             <div class="ata-assinatura">
               <div class="linha"><strong>${empresa}</strong><br>${rep}</div>
             </div>
+          </div>
           </div>
         </div>
       </td></tr>

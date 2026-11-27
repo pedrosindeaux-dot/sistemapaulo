@@ -279,14 +279,14 @@ a { color: var(--petroleo); }
 /* Painel: KPIs + gráfico */
 .dashboard {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin-bottom: 18px;
 }
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
   align-content: start;
 }
@@ -306,7 +306,7 @@ a { color: var(--petroleo); }
 .kpi-card.kpi-andamento { border-top-color: var(--st-andamento); }
 .kpi-card.kpi-atraso { border-top-color: var(--red); }
 .kpi-card.kpi-finalizado { border-top-color: var(--st-finalizado); }
-.kpi-card.kpi-valor { border-top-color: var(--amber); grid-column: span 2; }
+.kpi-card.kpi-pausado { border-top-color: var(--st-pausado); }
 
 .kpi-label {
   font-size: 0.74rem;
@@ -1214,7 +1214,7 @@ textarea:focus {
 }
 
 .ata-corpo {
-  padding: 8mm 7% 6mm 11%;
+  padding: 5mm 7% 4mm 11%;
 }
 
 .ata-corpo h1 {
@@ -1231,7 +1231,7 @@ textarea:focus {
 
 .ata-corpo p {
   text-align: justify;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 .ata-corpo .ata-bloco-id { margin-bottom: 14px; }
@@ -1267,26 +1267,37 @@ textarea:focus {
 
 .ata-corpo li {
   text-align: justify;
-  margin-bottom: 5px;
+  margin-bottom: 3px;
 }
 
 .ata-corpo .contatos { margin-left: 20px; }
 
+.ata-encerramento {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* Fiscal e auxiliar lado a lado; empresa centralizada abaixo */
 .ata-assinaturas {
-  margin-top: 16mm;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14mm;
+  margin-top: 11mm;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11mm 8mm;
+  justify-items: center;
 }
 
 .ata-assinatura {
-  width: 75%;
-  max-width: 105mm;
+  width: 100%;
+  max-width: 80mm;
   text-align: center;
   font-size: 10pt;
   break-inside: avoid;
   page-break-inside: avoid;
+}
+
+.ata-assinatura:only-child,
+.ata-assinatura:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .ata-assinatura .linha {
@@ -1299,7 +1310,7 @@ textarea:focus {
   font-family: Calibri, 'Segoe UI', Arial, sans-serif;
   font-size: 8pt;
   color: #000;
-  padding: 3mm 0 5mm;
+  padding: 2mm 0 4mm;
 }
 
 .ata-rodape span { color: #1f4fd1; }
@@ -1328,7 +1339,7 @@ textarea:focus {
   .topbar-actions { width: 100%; }
   .topbar-actions .btn { flex: 1 1 auto; }
 
-  .kpi-card.kpi-valor { grid-column: 1 / -1; }
+  .kpis .kpi-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi-value { font-size: 1.3rem; }
 
@@ -1356,7 +1367,7 @@ textarea:focus {
   .grid-2,
   .grid-3 { grid-template-columns: 1fr; }
 
-  .chart-row { grid-template-columns: 128px minmax(0, 1fr) 62px; gap: 8px; padding: 8px 4px; }
+  .chart-row { grid-template-columns: 140px minmax(0, 1fr) 58px; gap: 8px; padding: 8px 4px; }
   .topbar { position: relative; }
   .modal-preview .modal-header { flex-wrap: wrap; }
   .modal-preview .modal-header h2 { font-size: 0.95rem; }

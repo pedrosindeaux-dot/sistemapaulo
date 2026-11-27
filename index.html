@@ -52,6 +52,10 @@
             <span class="kpi-label">Em Andamento</span>
             <strong class="kpi-value" id="kpiAndamento">0</strong>
           </div>
+          <div class="kpi-card kpi-pausado">
+            <span class="kpi-label">Pausadas</span>
+            <strong class="kpi-value" id="kpiPausadas">0</strong>
+          </div>
           <div class="kpi-card kpi-atraso">
             <span class="kpi-label">Com Atraso</span>
             <strong class="kpi-value" id="kpiAtrasadas">0</strong>
@@ -60,11 +64,6 @@
           <div class="kpi-card kpi-finalizado">
             <span class="kpi-label">Finalizadas</span>
             <strong class="kpi-value" id="kpiFinalizadas">0</strong>
-          </div>
-          <div class="kpi-card kpi-valor">
-            <span class="kpi-label">Investimento Total</span>
-            <strong class="kpi-value" id="kpiValorTotal">R$ 0,00</strong>
-            <span class="kpi-sub" id="kpiValorSub">valor contratado + aditivos de valor</span>
           </div>
         </div>
 
@@ -366,8 +365,8 @@
 
           <div class="grid-2" id="grupoCamposAditivo" hidden>
             <div class="field" id="campoAditivoPrazo">
-              <label for="aditivoDias">Dias de prazo (somados à data inicial)</label>
-              <input type="number" id="aditivoDias" min="0" inputmode="numeric" placeholder="Ex: 75" />
+              <label for="aditivoDias">Dias de prorrogação (somados ao prazo final)</label>
+              <input type="number" id="aditivoDias" min="0" inputmode="numeric" placeholder="Ex: 30" />
             </div>
             <div class="field" id="campoAditivoValor">
               <label for="aditivoValor">Valor do aditivo (R$)</label>
