@@ -1,108 +1,126 @@
-const STORAGE_KEY = 'diario_obra_registros_v3';
+/* =========================================================
+   👷 Caderno de Obras — script.js
+   Dados salvos no navegador (localStorage). Use Backup/Restaurar
+   para levar os dados para outro computador/celular.
+   ========================================================= */
 
-// Dados iniciais de exemplo
-const dadosExemplo = [
+'use strict';
+
+/* ---------------------------------------------------------
+   CONFIGURAÇÕES — edite aqui os padrões institucionais
+   --------------------------------------------------------- */
+const CONFIG = {
+  storageKey: 'caderno_obras_v4',
+  storageKeysAntigas: ['diario_obra_registros_v3'], // migra dados do "Diário de Obra"
+  ata: {
+    numeroProvisorio: 'XXX',
+    unidade: '1717',
+    localEmissao: 'Fortaleza - CE',
+    classificacao: 'Interno',
+    imagemCabecalho: 'assets/cabecalho-ata.jpg',
+    horaReuniao: '10:00',
+    emailContato: '1717_cotacao@bnb.gov.br',
+    fiscalCargo: 'Engenheiro Civil',
+    horarioExecucao: 'na semana de 08:00hs às 18:00hs, e aos finais de semana 07:00hs às 17:00hs'
+  }
+};
+
+const STATUS = [
+  { valor: 'planejamento', rotulo: 'Em Planejamento', cor: '#c98a00' },
+  { valor: 'andamento', rotulo: 'Em Andamento', cor: '#0a7fb0' },
+  { valor: 'pausado', rotulo: 'Pausado', cor: '#b04a7a' },
+  { valor: 'finalizado', rotulo: 'Finalizado', cor: '#2f8f4e' }
+];
+
+const TRAMITACAO_FISCAL = {
+  nao_iniciado: 'Pendente',
+  encaminhada_isabele: 'Encaminhada a Isabele',
+  anexada_ged: 'Anexada no GED',
+  ata_assinada: 'Ata assinada'
+};
+
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho',
+  'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+const DIAS_SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira',
+  'quinta-feira', 'sexta-feira', 'sábado'];
+
+/* ---------------------------------------------------------
+   Dados de exemplo (usados só se não houver nada salvo)
+   --------------------------------------------------------- */
+const DADOS_EXEMPLO = [
   {
     id: 'OBR-2026-001',
     af: 'AF 2026/419',
     status: 'andamento',
     estado: 'MG',
     cidade: 'Januária',
-    valorInicial: 185000.00,
-    pastaServidor: 'https://drive.google.com',
+    valorInicial: 185000,
+    pastaServidor: '',
     objeto: 'serviços de alteração de leiaute no imóvel utilizado pela Agência Januária – MG.',
-    agencia: {
-      nome: 'Agência Januária',
-      gerente: 'Carlos Eduardo Mendes',
-      contato: '(38) 98877-1122'
-    },
-    fiscal: {
-      nome: 'Mauro César do Nascimento',
-      matricula: 'F086096',
-      email: '1717_cotacao@bnb.gov.br',
-      contato: '(85) 9 9857-1695'
-    },
+    agencia: { nome: 'Agência Januária', gerente: 'Carlos Eduardo Mendes', contato: '(38) 98877-1122' },
+    fiscal: { nome: 'Mauro César do Nascimento', matricula: 'F086096', email: '1717_cotacao@bnb.gov.br', contato: '(85) 9 9857-1695' },
     fornecedor: {
-      empresa: 'DECORA VIDROS LTDA',
-      cnpj: '10.513.493/0001-17',
-      representante: 'Márcio Gonçalves',
-      contato: '(38) 99988-7766',
-      email: 'contato@decoravidros.com.br'
+      empresa: 'DECORA VIDROS LTDA', cnpj: '10.513.493/0001-17', representante: 'Márcio Gonçalves',
+      contato: '(38) 99988-7766', email: 'contato@decoravidros.com.br'
     },
-    datas: {
-      prazoInicial: '2026-08-03',
-      prazoFinal: '2026-10-17',
-      realInicial: '',
-      realFinal: ''
-    },
-    aditivo: {
-      possui: false,
-      tipo: '',
-      diasPrazo: 0,
-      valorAditivo: 0,
-      justificativa: ''
-    },
+    datas: { prazoInicial: '2026-08-03', prazoFinal: '2026-10-17', realInicial: '', realFinal: '' },
+    aditivo: { possui: false, tipo: '', diasPrazo: 0, valorAditivo: 0, justificativa: '' },
     ata: {
+      numero: 'XXX',
       fase: 'elaborando',
       minhaAssinatura: 'sim',
       assinaturaFornecedor: 'nao',
       assinaturaFiscal: 'encaminhada_isabele',
       dataReuniao: '2026-06-23',
       horaReuniao: '10:00',
-      emailContato: '1717_cotacao@bnb.gov.br',
       auxiliarNome: 'Francisca Nycole Lira Aguiar',
-      auxiliarCargoMatricula: 'Arquiteta e Urbanista - C021219',
-      auxiliarContato: '(85) 9 9439-7608',
-      fiscalCargo: 'Engenheiro Civil',
-      horarioExecucao: 'na semana de 08:00hs às 18:00hs, e aos finais de semana 07:00hs às 17:00hs'
+      auxiliarCargo: 'Arquiteta e Urbanista',
+      auxiliarMatricula: 'C021219',
+      auxiliarContato: '(85) 9 9439-7608'
     }
   }
 ];
 
+/* ---------------------------------------------------------
+   Estado
+   --------------------------------------------------------- */
 let obras = [];
+const expandidos = new Set();
+let ultimoFoco = null;
 
-// Referências DOM
-let obrasGrid, modalObra, formObra, modalAta, formAta;
-let filtroBusca, filtroStatus, filtroEstado, filtroCidade, filtroAtraso;
-let teveAditivoSelect, tipoAditivoSelect, valorObraInput, aditivoValorInput;
+const $ = (id) => document.getElementById(id);
 
-document.addEventListener('DOMContentLoaded', () => {
-  obrasGrid = document.getElementById('obrasGrid');
-  modalObra = document.getElementById('modalObra');
-  formObra = document.getElementById('formObra');
-  modalAta = document.getElementById('modalAta');
-  formAta = document.getElementById('formAta');
+/* =========================================================
+   Utilitários
+   ========================================================= */
+function escapeHTML(valor) {
+  if (valor === null || valor === undefined) return '';
+  return String(valor)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-  filtroBusca = document.getElementById('filtroBusca');
-  filtroStatus = document.getElementById('filtroStatus');
-  filtroEstado = document.getElementById('filtroEstado');
-  filtroCidade = document.getElementById('filtroCidade');
-  filtroAtraso = document.getElementById('filtroAtraso');
+function gerarUid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
 
-  teveAditivoSelect = document.getElementById('teveAditivo');
-  tipoAditivoSelect = document.getElementById('tipoAditivo');
-  valorObraInput = document.getElementById('valorObra');
-  aditivoValorInput = document.getElementById('aditivoValor');
+/** Data local (não UTC) no formato AAAA-MM-DD — evita "virar o dia" após 21h no Brasil. */
+function hojeISO() {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
 
-  if (!valorObraInput || !teveAditivoSelect || !obrasGrid || !modalAta) {
-    alert('Atenção: Salve todos os 3 arquivos (index.html, style.css e script.js) no VS Code e recarregue a página.');
-    return;
-  }
+function dataValida(str) {
+  return typeof str === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(str);
+}
 
-  aplicarMascaraMoeda(valorObraInput);
-  aplicarMascaraMoeda(aditivoValorInput);
-
-  teveAditivoSelect.addEventListener('change', atualizarCamposAditivoModal);
-  tipoAditivoSelect.addEventListener('change', atualizarCamposAditivoModal);
-
-  configurarEventos();
-
-  obras = carregarObras();
-  atualizarOpcoesFiltrosLocalidade();
-  renderizar();
-});
-
-// Formatação de Moeda (R$)
 function formatarMoeda(valor) {
   const num = Number(valor) || 0;
   return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -111,949 +129,1305 @@ function formatarMoeda(valor) {
 function parseMoeda(texto) {
   if (typeof texto === 'number') return texto;
   if (!texto) return 0;
-  const limpo = String(texto).replace(/[^\d,-]/g, '').replace(/\./g, '').replace(',', '.');
+  const limpo = String(texto).replace(/[^\d,-]/g, '').replace(',', '.');
   return parseFloat(limpo) || 0;
 }
 
 function aplicarMascaraMoeda(input) {
   if (!input) return;
   input.addEventListener('input', () => {
-    const apenasDigitos = input.value.replace(/\D/g, '');
-    const numero = Number(apenasDigitos) / 100;
-    input.value = apenasDigitos ? formatarMoeda(numero) : '';
+    const digitos = input.value.replace(/\D/g, '').slice(0, 15);
+    input.value = digitos ? formatarMoeda(Number(digitos) / 100) : '';
   });
 }
 
-// Controle visual dos campos de Aditivo no Modal
-function atualizarCamposAditivoModal() {
-  if (!teveAditivoSelect || !tipoAditivoSelect) return;
-
-  const teve = teveAditivoSelect.value === 'sim';
-  const tipo = tipoAditivoSelect.value;
-
-  const grupoTipo = document.getElementById('grupoTipoAditivo');
-  const grupoCampos = document.getElementById('grupoCamposAditivo');
-  const grupoJust = document.getElementById('grupoJustificativaAditivo');
-  const campoPrazo = document.getElementById('campoAditivoPrazo');
-  const campoValor = document.getElementById('campoAditivoValor');
-
-  if (grupoTipo) grupoTipo.style.display = teve ? 'flex' : 'none';
-  if (grupoCampos) grupoCampos.style.display = teve ? 'grid' : 'none';
-  if (grupoJust) grupoJust.style.display = teve ? 'flex' : 'none';
-
-  if (teve) {
-    if (campoPrazo) campoPrazo.style.display = (tipo === 'prazo' || tipo === 'ambos') ? 'flex' : 'none';
-    if (campoValor) campoValor.style.display = (tipo === 'valor' || tipo === 'ambos') ? 'flex' : 'none';
-  }
-}
-
-// Persistência
-function carregarObras() {
-  const salvo = localStorage.getItem(STORAGE_KEY);
-  if (salvo) {
-    try {
-      const parsed = JSON.parse(salvo);
-      if (Array.isArray(parsed)) return parsed;
-    } catch (e) {
-      console.error('Erro ao ler localStorage:', e);
-    }
-  }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(dadosExemplo));
-  return [...dadosExemplo];
-}
-
-function salvarNoStorage() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(obras));
-  atualizarOpcoesFiltrosLocalidade();
-  renderizar();
-}
-
-// Manipulação Segura de Datas (UTC)
-function calcularDiferencaDias(dataPrevistaStr, dataRealStr) {
-  if (!dataPrevistaStr || !dataRealStr) return null;
-
-  const [pAno, pMes, pDia] = dataPrevistaStr.split('-').map(Number);
-  const [rAno, rMes, rDia] = dataRealStr.split('-').map(Number);
-
-  const utcPrevista = Date.UTC(pAno, pMes - 1, pDia);
-  const utcReal = Date.UTC(rAno, rMes - 1, rDia);
-
-  const msPorDia = 1000 * 60 * 60 * 24;
-  return Math.round((utcReal - utcPrevista) / msPorDia);
-}
-
-function somarDiasNaData(dataStr, dias) {
-  if (!dataStr || !dias) return dataStr;
-  const [ano, mes, dia] = dataStr.split('-').map(Number);
-  const dataUTC = new Date(Date.UTC(ano, mes - 1, dia));
-  dataUTC.setUTCDate(dataUTC.getUTCDate() + Number(dias));
-  return dataUTC.toISOString().split('T')[0];
-}
-
 function formatarDataBR(dataStr) {
-  if (!dataStr) return '—';
+  if (!dataValida(dataStr)) return '—';
   const [ano, mes, dia] = dataStr.split('-');
   return `${dia}/${mes}/${ano}`;
 }
 
-function obterDiaSemanaPT(dataStr) {
-  if (!dataStr) return '';
+function dataPorExtenso(dataStr) {
+  if (!dataValida(dataStr)) return '';
   const [ano, mes, dia] = dataStr.split('-').map(Number);
-  const dataUTC = new Date(Date.UTC(ano, mes - 1, dia));
-  const dias = [
-    'domingo',
-    'segunda-feira',
-    'terça-feira',
-    'quarta-feira',
-    'quinta-feira',
-    'sexta-feira',
-    'sábado'
-  ];
-  return dias[dataUTC.getUTCDay()];
+  return `${dia} de ${MESES[mes - 1]} de ${ano}`;
 }
 
-function avaliarAtrasos(datas, aditivo) {
-  const hojeStr = new Date().toISOString().split('T')[0];
+function diaSemana(dataStr) {
+  if (!dataValida(dataStr)) return '';
+  const [ano, mes, dia] = dataStr.split('-').map(Number);
+  return DIAS_SEMANA[new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay()];
+}
 
-  const diasAditivo = (aditivo && aditivo.possui && (aditivo.tipo === 'prazo' || aditivo.tipo === 'ambos'))
-    ? Number(aditivo.diasPrazo || 0)
-    : 0;
+function diferencaDias(deStr, ateStr) {
+  if (!dataValida(deStr) || !dataValida(ateStr)) return null;
+  const [a1, m1, d1] = deStr.split('-').map(Number);
+  const [a2, m2, d2] = ateStr.split('-').map(Number);
+  return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86400000);
+}
 
-  const dataComAditivo = (diasAditivo > 0 && datas.prazoInicial)
-    ? somarDiasNaData(datas.prazoInicial, diasAditivo)
-    : null;
+function somarDias(dataStr, dias) {
+  if (!dataValida(dataStr) || !dias) return dataStr;
+  const [ano, mes, dia] = dataStr.split('-').map(Number);
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  d.setUTCDate(d.getUTCDate() + Number(dias));
+  return d.toISOString().slice(0, 10);
+}
 
-  const dataLimiteFinal = dataComAditivo || datas.prazoFinal;
+function plural(n, singular, pluralStr) {
+  return `${n} ${Math.abs(n) === 1 ? singular : pluralStr}`;
+}
 
-  // 1. Análise de Início
-  let infoInicio = { atrasado: false, texto: 'Início não registrado', classe: 'atraso-pendente' };
+/** "AF 2026/419" fica como está; "2026/419" vira "AF 2026/419". */
+function rotuloAF(af) {
+  if (!af) return '—';
+  return /^AF\b/i.test(af) ? af : `AF ${af}`;
+}
 
-  if (datas.realInicial) {
-    const diffInicio = calcularDiferencaDias(datas.prazoInicial, datas.realInicial);
-    if (diffInicio > 0) {
-      infoInicio = {
-        atrasado: true,
-        texto: `⚠️ Começou atrasado (${diffInicio} ${diffInicio === 1 ? 'dia' : 'dias'} de atraso)`,
-        classe: 'atraso-sim'
-      };
-    } else if (diffInicio === 0) {
-      infoInicio = {
-        atrasado: false,
-        texto: '✅ Começou na data exata prevista',
-        classe: 'atraso-nao'
-      };
+function rotuloStatus(valor) {
+  return (STATUS.find((s) => s.valor === valor) || STATUS[0]).rotulo;
+}
+
+function toast(msg) {
+  const el = $('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+/* =========================================================
+   Normalização / migração dos registros
+   ========================================================= */
+function txt(v) {
+  return v === null || v === undefined ? '' : String(v).trim();
+}
+
+function ataPadrao() {
+  return {
+    numero: CONFIG.ata.numeroProvisorio,
+    unidade: CONFIG.ata.unidade,
+    localEmissao: CONFIG.ata.localEmissao,
+    fase: 'elaborando',
+    minhaAssinatura: 'nao',
+    assinaturaFornecedor: 'nao',
+    assinaturaFiscal: 'nao_iniciado',
+    dataReuniao: '',
+    horaReuniao: CONFIG.ata.horaReuniao,
+    emailContato: CONFIG.ata.emailContato,
+    auxiliarNome: '',
+    auxiliarCargo: '',
+    auxiliarMatricula: '',
+    auxiliarContato: '',
+    fiscalCargo: CONFIG.ata.fiscalCargo,
+    horarioExecucao: CONFIG.ata.horarioExecucao
+  };
+}
+
+function normalizarAta(raw) {
+  const a = Object.assign(ataPadrao(), raw && typeof raw === 'object' ? raw : {});
+
+  // Versões antigas guardavam "Cargo - Matrícula" num único campo
+  if (raw && raw.auxiliarCargoMatricula && !raw.auxiliarCargo && !raw.auxiliarMatricula) {
+    const m = String(raw.auxiliarCargoMatricula).match(/^(.*?)\s*[-–]\s*([A-Za-z]?\d[\w.]*)\s*$/);
+    if (m) {
+      a.auxiliarCargo = m[1].trim();
+      a.auxiliarMatricula = m[2].trim();
     } else {
-      infoInicio = {
-        atrasado: false,
-        texto: `✅ Começou adiantado (${Math.abs(diffInicio)} ${Math.abs(diffInicio) === 1 ? 'dia' : 'dias'} antes)`,
-        classe: 'atraso-nao'
-      };
+      a.auxiliarCargo = String(raw.auxiliarCargoMatricula).trim();
     }
-  } else if (datas.prazoInicial && hojeStr > datas.prazoInicial) {
-    const diasSemIniciar = calcularDiferencaDias(datas.prazoInicial, hojeStr);
-    infoInicio = {
-      atrasado: true,
-      texto: `🚨 Não iniciou! Prazo vencido há ${diasSemIniciar} ${diasSemIniciar === 1 ? 'dia' : 'dias'}`,
-      classe: 'atraso-sim'
-    };
+  }
+  delete a.auxiliarCargoMatricula;
+
+  a.numero = txt(a.numero) || CONFIG.ata.numeroProvisorio;
+  a.unidade = txt(a.unidade) || CONFIG.ata.unidade;
+  a.localEmissao = txt(a.localEmissao) || CONFIG.ata.localEmissao;
+  a.fase = a.fase === 'elaborada' ? 'elaborada' : 'elaborando';
+  a.minhaAssinatura = a.minhaAssinatura === 'sim' ? 'sim' : 'nao';
+  a.assinaturaFornecedor = a.assinaturaFornecedor === 'sim' ? 'sim' : 'nao';
+  a.assinaturaFiscal = TRAMITACAO_FISCAL[a.assinaturaFiscal] ? a.assinaturaFiscal : 'nao_iniciado';
+  a.dataReuniao = dataValida(a.dataReuniao) ? a.dataReuniao : '';
+  a.horaReuniao = /^\d{2}:\d{2}$/.test(a.horaReuniao) ? a.horaReuniao : CONFIG.ata.horaReuniao;
+  ['emailContato', 'auxiliarNome', 'auxiliarCargo', 'auxiliarMatricula', 'auxiliarContato',
+    'fiscalCargo', 'horarioExecucao'].forEach((k) => { a[k] = txt(a[k]); });
+  return a;
+}
+
+function normalizarObra(raw) {
+  const o = raw && typeof raw === 'object' ? raw : {};
+  const datas = o.datas || {};
+  const ad = o.aditivo || {};
+  const tipo = ['prazo', 'valor', 'ambos'].includes(ad.tipo) ? ad.tipo : '';
+
+  return {
+    uid: txt(o.uid) || gerarUid(),
+    id: txt(o.id),
+    af: txt(o.af),
+    status: STATUS.some((s) => s.valor === o.status) ? o.status : 'planejamento',
+    estado: txt(o.estado).toUpperCase(),
+    cidade: txt(o.cidade),
+    valorInicial: Number(o.valorInicial) || 0,
+    pastaServidor: txt(o.pastaServidor),
+    objeto: txt(o.objeto),
+    agencia: { nome: txt(o.agencia?.nome), gerente: txt(o.agencia?.gerente), contato: txt(o.agencia?.contato) },
+    fiscal: {
+      nome: txt(o.fiscal?.nome), matricula: txt(o.fiscal?.matricula),
+      email: txt(o.fiscal?.email), contato: txt(o.fiscal?.contato)
+    },
+    fornecedor: {
+      empresa: txt(o.fornecedor?.empresa), cnpj: txt(o.fornecedor?.cnpj),
+      representante: txt(o.fornecedor?.representante), contato: txt(o.fornecedor?.contato),
+      email: txt(o.fornecedor?.email)
+    },
+    datas: {
+      prazoInicial: dataValida(datas.prazoInicial) ? datas.prazoInicial : '',
+      prazoFinal: dataValida(datas.prazoFinal) ? datas.prazoFinal : '',
+      realInicial: dataValida(datas.realInicial) ? datas.realInicial : '',
+      realFinal: dataValida(datas.realFinal) ? datas.realFinal : ''
+    },
+    aditivo: {
+      possui: Boolean(ad.possui) && Boolean(tipo),
+      tipo,
+      diasPrazo: Math.max(0, Number(ad.diasPrazo) || 0),
+      valorAditivo: Math.max(0, Number(ad.valorAditivo) || 0),
+      justificativa: txt(ad.justificativa)
+    },
+    ata: normalizarAta(o.ata),
+    criadoEm: o.criadoEm || new Date().toISOString(),
+    atualizadoEm: o.atualizadoEm || o.criadoEm || new Date().toISOString()
+  };
+}
+
+/* =========================================================
+   Persistência
+   ========================================================= */
+function lerStorage(chave) {
+  try {
+    const salvo = localStorage.getItem(chave);
+    if (!salvo) return null;
+    const parsed = JSON.parse(salvo);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (e) {
+    console.error('Erro ao ler dados salvos:', e);
+    return null;
+  }
+}
+
+function carregarObras() {
+  let lista = lerStorage(CONFIG.storageKey);
+  let migrou = false;
+
+  if (!lista) {
+    for (const chave of CONFIG.storageKeysAntigas) {
+      lista = lerStorage(chave);
+      if (lista) { migrou = true; break; }
+    }
   }
 
-  // 2. Análise de Término
-  let infoFim = null;
-  if (datas.realFinal) {
-    const diffFim = calcularDiferencaDias(dataLimiteFinal, datas.realFinal);
-    if (diffFim > 0) {
-      infoFim = {
-        atrasado: true,
-        texto: `⚠️ Entregue com ${diffFim} ${diffFim === 1 ? 'dia' : 'dias'} de atraso`,
-        classe: 'atraso-sim'
-      };
-    } else {
-      infoFim = {
-        atrasado: false,
-        texto: diffFim === 0
-          ? '✅ Entregue no prazo exato'
-          : `✅ Entregue ${Math.abs(diffFim)} ${Math.abs(diffFim) === 1 ? 'dia' : 'dias'} antes do prazo`,
-        classe: 'atraso-nao'
-      };
-    }
-  } else if (dataLimiteFinal && hojeStr > dataLimiteFinal) {
-    const diasVencido = calcularDiferencaDias(dataLimiteFinal, hojeStr);
-    infoFim = {
-      atrasado: true,
-      texto: `🚨 Prazo estourado há ${diasVencido} ${diasVencido === 1 ? 'dia' : 'dias'}`,
-      classe: 'atraso-sim'
-    };
+  const resultado = (lista || DADOS_EXEMPLO).map(normalizarObra);
+  if (!lista || migrou) gravarStorage(resultado);
+  if (migrou) setTimeout(() => toast('Dados do antigo Diário de Obra importados ✅'), 400);
+  return resultado;
+}
+
+function gravarStorage(lista) {
+  try {
+    localStorage.setItem(CONFIG.storageKey, JSON.stringify(lista));
+    return true;
+  } catch (e) {
+    console.error('Erro ao salvar:', e);
+    toast('⚠️ Não foi possível salvar no navegador. Faça um backup agora.');
+    return false;
+  }
+}
+
+function salvarERenderizar() {
+  gravarStorage(obras);
+  atualizarOpcoesLocalidade();
+  renderizarTudo();
+}
+
+function obraPorUid(uid) {
+  return obras.find((o) => o.uid === uid);
+}
+
+/* =========================================================
+   Regras de prazo / atraso
+   ========================================================= */
+function avaliarAtrasos(datas, aditivo) {
+  const hoje = hojeISO();
+  const temAditivoPrazo = aditivo.possui && (aditivo.tipo === 'prazo' || aditivo.tipo === 'ambos');
+  const diasAditivo = temAditivoPrazo ? Number(aditivo.diasPrazo || 0) : 0;
+  const dataComAditivo = diasAditivo > 0 && datas.prazoInicial ? somarDias(datas.prazoInicial, diasAditivo) : null;
+  const limiteFinal = dataComAditivo || datas.prazoFinal;
+
+  // Início
+  let inicio = { atrasado: false, texto: '⏳ Início ainda não registrado', classe: 'atraso-pendente' };
+  if (datas.realInicial && datas.prazoInicial) {
+    const d = diferencaDias(datas.prazoInicial, datas.realInicial);
+    if (d > 0) inicio = { atrasado: true, texto: `⚠️ Começou com ${plural(d, 'dia', 'dias')} de atraso`, classe: 'atraso-sim' };
+    else if (d === 0) inicio = { atrasado: false, texto: '✅ Começou na data prevista', classe: 'atraso-nao' };
+    else inicio = { atrasado: false, texto: `✅ Começou ${plural(-d, 'dia', 'dias')} antes`, classe: 'atraso-nao' };
+  } else if (datas.realInicial) {
+    inicio = { atrasado: false, texto: '✅ Obra iniciada', classe: 'atraso-nao' };
+  } else if (datas.prazoInicial && hoje > datas.prazoInicial) {
+    const d = diferencaDias(datas.prazoInicial, hoje);
+    inicio = { atrasado: true, texto: `🚨 Não iniciou — prazo vencido há ${plural(d, 'dia', 'dias')}`, classe: 'atraso-sim' };
+  }
+
+  // Término
+  let fim = null;
+  if (datas.realFinal && limiteFinal) {
+    const d = diferencaDias(limiteFinal, datas.realFinal);
+    fim = d > 0
+      ? { atrasado: true, texto: `⚠️ Entregue com ${plural(d, 'dia', 'dias')} de atraso`, classe: 'atraso-sim' }
+      : { atrasado: false, texto: d === 0 ? '✅ Entregue no prazo exato' : `✅ Entregue ${plural(-d, 'dia', 'dias')} antes do prazo`, classe: 'atraso-nao' };
+  } else if (!datas.realFinal && limiteFinal && hoje > limiteFinal) {
+    const d = diferencaDias(limiteFinal, hoje);
+    fim = { atrasado: true, texto: `🚨 Prazo final estourado há ${plural(d, 'dia', 'dias')}`, classe: 'atraso-sim' };
   }
 
   return {
-    possuiAtraso: infoInicio.atrasado || (infoFim ? infoFim.atrasado : false),
+    possuiAtraso: inicio.atrasado || Boolean(fim && fim.atrasado),
     diasAditivo,
     dataComAditivo,
-    infoInicio,
-    infoFim
+    inicio,
+    fim
   };
 }
 
-// Popula dinamicamente os selects de Estado e Cidade
-function atualizarOpcoesFiltrosLocalidade() {
-  if (!filtroEstado || !filtroCidade) return;
-
-  const estadoSelecionado = filtroEstado.value;
-  const cidadeSelecionada = filtroCidade.value;
-
-  const estados = [...new Set(obras.map(o => o.estado).filter(Boolean))].sort();
-  filtroEstado.innerHTML = '<option value="">Todos os estados</option>' +
-    estados.map(uf => `<option value="${uf}">${uf}</option>`).join('');
-  filtroEstado.value = estados.includes(estadoSelecionado) ? estadoSelecionado : '';
-
-  const obrasFiltradasPorEstado = filtroEstado.value
-    ? obras.filter(o => o.estado === filtroEstado.value)
-    : obras;
-
-  const cidades = [...new Set(obrasFiltradasPorEstado.map(o => (o.cidade || '').trim()).filter(Boolean))].sort();
-  filtroCidade.innerHTML = '<option value="">Todas as cidades</option>' +
-    cidades.map(c => `<option value="${c}">${c}</option>`).join('');
-  filtroCidade.value = cidades.includes(cidadeSelecionada) ? cidadeSelecionada : '';
+function valorAditivoDe(obra) {
+  const ad = obra.aditivo;
+  return ad.possui && (ad.tipo === 'valor' || ad.tipo === 'ambos') ? Number(ad.valorAditivo || 0) : 0;
 }
 
-function traducaoStatus(status) {
-  const mapa = {
-    planejamento: 'Em Planejamento',
-    andamento: 'Em Andamento',
-    pausado: 'Pausado',
-    finalizado: 'Finalizado'
-  };
-  return mapa[status] || status;
+function rotuloAditivo(ad) {
+  if (!ad.possui) return '';
+  if (ad.tipo === 'prazo') return `📑 Aditivo de prazo (${ad.diasPrazo || 0} dias)`;
+  if (ad.tipo === 'valor') return `📑 Aditivo de valor (${formatarMoeda(ad.valorAditivo)})`;
+  return `📑 Aditivo de prazo (${ad.diasPrazo || 0} dias) e valor`;
 }
 
-function traducaoAssinaturaFiscal(valor) {
-  const mapa = {
-    nao_iniciado: 'Pendente',
-    encaminhada_isabele: 'Encaminhada a Isabele',
-    anexada_ged: 'Anexada no GED',
-    ata_assinada: 'Ata assinada'
-  };
-  return mapa[valor] || 'Pendente';
+/* =========================================================
+   Ata — helpers
+   ========================================================= */
+function numeroAta(obra) {
+  const a = obra.ata;
+  const ano = dataValida(a.dataReuniao) ? a.dataReuniao.slice(0, 4) : String(new Date().getFullYear());
+  return `${ano}/${a.unidade} – ${a.numero}`;
 }
 
-function rotuloTipoAditivo(aditivo) {
-  if (!aditivo || !aditivo.possui) return '';
-  if (aditivo.tipo === 'prazo') return `📑 Aditivo de Prazo (+${aditivo.diasPrazo || 0}d)`;
-  if (aditivo.tipo === 'valor') return `📑 Aditivo de Valor (${formatarMoeda(aditivo.valorAditivo)})`;
-  return `📑 Aditivo Prazo (+${aditivo.diasPrazo || 0}d) e Valor`;
+function ataProvisoria(obra) {
+  return !obra.ata.numero || obra.ata.numero.toUpperCase() === CONFIG.ata.numeroProvisorio;
 }
 
-// Renderização principal em Card Horizontal
-function renderizar() {
-  const termo = (filtroBusca?.value || '').toLowerCase().trim();
-  const statusF = filtroStatus?.value || '';
-  const estadoF = filtroEstado?.value || '';
-  const cidadeF = filtroCidade?.value || '';
-  const atrasoF = filtroAtraso?.value || '';
+function etapasAta(ata) {
+  return [
+    ata.fase === 'elaborada',
+    ata.minhaAssinatura === 'sim',
+    ata.assinaturaFornecedor === 'sim',
+    ata.assinaturaFiscal === 'ata_assinada'
+  ];
+}
 
-  let totalAtrasadasGeral = 0;
-  let somaValorObrasGeral = 0;
+/* =========================================================
+   Filtros de localidade
+   ========================================================= */
+function atualizarOpcoesLocalidade() {
+  const fEstado = $('filtroEstado');
+  const fCidade = $('filtroCidade');
+  const estadoSel = fEstado.value;
+  const cidadeSel = fCidade.value;
 
-  const filtradas = obras.map((obra, index) => {
-    const aditivo = obra.aditivo || { possui: false };
-    const ata = obra.ata || {
-      fase: 'elaborando',
-      minhaAssinatura: 'nao',
-      assinaturaFornecedor: 'nao',
-      assinaturaFiscal: 'nao_iniciado'
-    };
+  const estados = [...new Set(obras.map((o) => o.estado).filter(Boolean))].sort();
+  fEstado.innerHTML = '<option value="">Todos</option>' +
+    estados.map((uf) => `<option value="${escapeHTML(uf)}">${escapeHTML(uf)}</option>`).join('');
+  fEstado.value = estados.includes(estadoSel) ? estadoSel : '';
 
-    const valorInicial = Number(obra.valorInicial || 0);
-    const valorAditivo = (aditivo.possui && (aditivo.tipo === 'valor' || aditivo.tipo === 'ambos'))
-      ? Number(aditivo.valorAditivo || 0)
-      : 0;
+  const base = fEstado.value ? obras.filter((o) => o.estado === fEstado.value) : obras;
+  const cidades = [...new Set(base.map((o) => o.cidade).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  fCidade.innerHTML = '<option value="">Todas</option>' +
+    cidades.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
+  fCidade.value = cidades.includes(cidadeSel) ? cidadeSel : '';
+}
 
-    somaValorObrasGeral += valorInicial;
+/* =========================================================
+   Renderização
+   ========================================================= */
+function renderizarTudo() {
+  renderizarObras();
+  renderizarAtas();
+}
 
-    const avaliacao = avaliarAtrasos(obra.datas || {}, aditivo);
-    if (avaliacao.possuiAtraso) totalAtrasadasGeral++;
+function renderizarObras() {
+  const termo = $('filtroBusca').value.toLowerCase().trim();
+  const statusF = $('filtroStatus').value;
+  const estadoF = $('filtroEstado').value;
+  const cidadeF = $('filtroCidade').value;
+  const atrasoF = $('filtroAtraso').value;
 
-    return { obra, index, avaliacao, valorInicial, valorAditivo, aditivo, ata };
-  }).filter(({ obra, avaliacao }) => {
+  let atrasadas = 0;
+  let somaContratado = 0;
+  let somaAditivos = 0;
+
+  const itens = obras.map((obra) => {
+    const avaliacao = avaliarAtrasos(obra.datas, obra.aditivo);
+    if (avaliacao.possuiAtraso) atrasadas++;
+    somaContratado += obra.valorInicial;
+    somaAditivos += valorAditivoDe(obra);
+    return { obra, avaliacao };
+  });
+
+  const filtradas = itens.filter(({ obra, avaliacao }) => {
     if (statusF && obra.status !== statusF) return false;
     if (estadoF && obra.estado !== estadoF) return false;
-    if (cidadeF && (obra.cidade || '').trim().toLowerCase() !== cidadeF.toLowerCase()) return false;
+    if (cidadeF && obra.cidade.toLowerCase() !== cidadeF.toLowerCase()) return false;
     if (atrasoF === 'atrasada' && !avaliacao.possuiAtraso) return false;
     if (atrasoF === 'no_prazo' && avaliacao.possuiAtraso) return false;
-
     if (termo) {
-      const textoBusca = [
-        obra.id,
-        obra.af,
-        obra.cidade,
-        obra.estado,
-        obra.objeto,
-        obra.agencia?.nome,
-        obra.agencia?.gerente,
-        obra.fiscal?.nome,
-        obra.fiscal?.matricula,
-        obra.fornecedor?.empresa,
-        obra.fornecedor?.cnpj
-      ].join(' ').toLowerCase();
-
-      if (!textoBusca.includes(termo)) return false;
+      const alvo = [obra.id, obra.af, obra.cidade, obra.estado, obra.objeto, obra.agencia.nome,
+        obra.agencia.gerente, obra.fiscal.nome, obra.fiscal.matricula, obra.fornecedor.empresa,
+        obra.fornecedor.cnpj].join(' ').toLowerCase();
+      if (!alvo.includes(termo)) return false;
     }
-
     return true;
   });
 
-  // Atualiza KPIs
-  document.getElementById('kpiTotal').textContent = obras.length;
-  document.getElementById('kpiAndamento').textContent = obras.filter(o => o.status === 'andamento').length;
-  document.getElementById('kpiAtrasadas').textContent = totalAtrasadasGeral;
-  document.getElementById('kpiFinalizadas').textContent = obras.filter(o => o.status === 'finalizado').length;
-  document.getElementById('kpiValorTotal').textContent = formatarMoeda(somaValorObrasGeral);
+  // KPIs
+  $('kpiTotal').textContent = obras.length;
+  $('kpiAndamento').textContent = obras.filter((o) => o.status === 'andamento').length;
+  $('kpiAtrasadas').textContent = atrasadas;
+  $('kpiFinalizadas').textContent = obras.filter((o) => o.status === 'finalizado').length;
+  $('kpiValorTotal').textContent = formatarMoeda(somaContratado + somaAditivos);
+  $('kpiValorSub').textContent = somaAditivos > 0
+    ? `${formatarMoeda(somaContratado)} contratado + ${formatarMoeda(somaAditivos)} em aditivos`
+    : 'valor contratado (sem aditivos de valor)';
 
-  // Renderiza Cards Horizontais
+  renderizarGraficoStatus();
+
+  $('obrasMeta').textContent = filtradas.length === obras.length
+    ? plural(obras.length, 'obra cadastrada', 'obras cadastradas')
+    : `Mostrando ${filtradas.length} de ${obras.length} obras`;
+
+  const grid = $('obrasGrid');
   if (filtradas.length === 0) {
-    obrasGrid.innerHTML = `
+    grid.innerHTML = `
       <div class="empty-state">
         <h3>Nenhuma obra encontrada</h3>
-        <p>Ajuste os filtros acima ou clique em <strong>+ Nova Obra</strong> para cadastrar.</p>
+        <p>Ajuste os filtros ou clique em <strong>+ Nova Obra</strong> para cadastrar.</p>
       </div>`;
     return;
   }
 
-  obrasGrid.innerHTML = filtradas.map(({ obra, index, avaliacao, valorInicial, valorAditivo, aditivo, ata }) => `
-    <article class="obra-card">
-      <div class="card-top">
-        <div class="card-ids">
-          <span class="badge-id">${escapeHTML(obra.id)}</span>
-          <span class="badge-af" title="Autorização de Fornecimento">AF: ${escapeHTML(obra.af)}</span>
-          ${aditivo.possui ? `<span class="badge-aditivo">${rotuloTipoAditivo(aditivo)}</span>` : ''}
-          <span class="card-location-inline">📍 ${escapeHTML(obra.cidade)} / ${escapeHTML(obra.estado)}</span>
-          ${obra.pastaServidor
-            ? `<a href="${escapeURI(obra.pastaServidor)}" target="_blank" rel="noopener noreferrer" class="link-pasta">📁 Pasta Servidor ↗</a>`
-            : `<span class="sem-pasta">Sem pasta</span>`}
-        </div>
-        <span class="badge-status status-${obra.status}">${traducaoStatus(obra.status)}</span>
+  grid.innerHTML = filtradas.map(({ obra, avaliacao }) => cardObraHTML(obra, avaliacao)).join('');
+}
+
+function pastaHTML(caminho) {
+  if (!caminho) return '<span class="sem-pasta">Sem pasta cadastrada</span>';
+  if (/^https?:\/\//i.test(caminho)) {
+    try {
+      const url = new URL(caminho);
+      return `<a href="${escapeHTML(url.href)}" target="_blank" rel="noopener noreferrer" class="link-pasta">📁 Abrir pasta ↗</a>`;
+    } catch { /* cai no caminho de rede abaixo */ }
+  }
+  return `<span class="pasta-caminho" title="Caminho da pasta">📁 ${escapeHTML(caminho)}</span>
+          <button type="button" class="btn-copiar" data-action="copiar" data-valor="${escapeHTML(caminho)}">Copiar</button>`;
+}
+
+function cardObraHTML(obra, av) {
+  const aberto = expandidos.has(obra.uid);
+  const ata = obra.ata;
+  const vAditivo = valorAditivoDe(obra);
+  const detalhesId = `det-${obra.uid}`;
+  const local = [obra.cidade, obra.estado ? `(${obra.estado})` : ''].filter(Boolean).join(' ') || 'Local não informado';
+
+  return `
+  <article class="obra-card st-${obra.status}${aberto ? ' expandido' : ''}" data-uid="${escapeHTML(obra.uid)}">
+    <div class="card-summary" role="button" tabindex="0" aria-expanded="${aberto}" aria-controls="${detalhesId}">
+      <div class="card-summary-main">
+        <h3 class="card-title">${escapeHTML(local)}</h3>
+        <div class="card-af"><strong>${escapeHTML(rotuloAF(obra.af))}</strong></div>
+        <p class="card-objeto-resumo">${escapeHTML(obra.objeto || 'Objeto não informado')}</p>
+      </div>
+      <span class="chevron" aria-hidden="true">▼</span>
+    </div>
+
+    <div class="card-details" id="${detalhesId}" ${aberto ? '' : 'hidden'}>
+      <div class="card-tags">
+        <span class="badge-status status-${obra.status}">${rotuloStatus(obra.status)}</span>
+        <span class="badge-id" title="ID da obra">${escapeHTML(obra.id || 'sem ID')}</span>
+        ${obra.aditivo.possui ? `<span class="badge-aditivo">${escapeHTML(rotuloAditivo(obra.aditivo))}</span>` : ''}
+        ${pastaHTML(obra.pastaServidor)}
       </div>
 
-      <div class="card-horizontal-body">
-        <!-- Coluna 1: Objeto, Valor e Agência -->
+      <div class="card-grid">
         <div class="card-col">
-          <div class="card-objeto">
-            <strong>Objeto:</strong> ${escapeHTML(obra.objeto)}
-          </div>
-
           <div class="finance-box">
-            <div><strong>💰 Valor da Obra:</strong> ${formatarMoeda(valorInicial)}</div>
-            ${valorAditivo > 0 ? `
-              <div class="finance-total">📑 Aditivo de Valor: ${formatarMoeda(valorAditivo)}</div>
-            ` : ''}
-            ${aditivo.possui && aditivo.justificativa ? `
-              <div style="font-size:0.78rem; color:#6b7280; margin-top:2px;"><em>${escapeHTML(aditivo.justificativa)}</em></div>
-            ` : ''}
+            <div><strong>💰 Valor da obra:</strong> ${formatarMoeda(obra.valorInicial)}</div>
+            ${vAditivo > 0 ? `
+              <div class="finance-total">📑 Aditivo de valor: ${formatarMoeda(vAditivo)}</div>
+              <div><strong>Total:</strong> ${formatarMoeda(obra.valorInicial + vAditivo)}</div>` : ''}
+            ${obra.aditivo.possui && obra.aditivo.justificativa
+              ? `<div class="finance-obs">${escapeHTML(obra.aditivo.justificativa)}</div>` : ''}
           </div>
-
-          <div class="info-block no-border">
+          <div class="info-block">
             <span class="info-block-title">🏦 Agência</span>
-            <div><strong>${escapeHTML(obra.agencia?.nome)}</strong></div>
-            <div>Gerente: ${escapeHTML(obra.agencia?.gerente || '—')} • ${escapeHTML(obra.agencia?.contato || '—')}</div>
+            <div><strong>${escapeHTML(obra.agencia.nome || '—')}</strong></div>
+            <div>Gerente: ${escapeHTML(obra.agencia.gerente || '—')} • ${escapeHTML(obra.agencia.contato || '—')}</div>
           </div>
         </div>
 
-        <!-- Coluna 2: Fiscal e Fornecedor -->
         <div class="card-col">
-          <div class="info-block no-border">
-            <span class="info-block-title">👷 Fiscal Responsável</span>
-            <div><strong>${escapeHTML(obra.fiscal?.nome)}</strong> (Mat: ${escapeHTML(obra.fiscal?.matricula)})</div>
-            <div>${escapeHTML(obra.fiscal?.email || '—')} • ${escapeHTML(obra.fiscal?.contato || '—')}</div>
+          <div class="info-block">
+            <span class="info-block-title">👷 Fiscal responsável</span>
+            <div><strong>${escapeHTML(obra.fiscal.nome || '—')}</strong>${obra.fiscal.matricula ? ` (Mat. ${escapeHTML(obra.fiscal.matricula)})` : ''}</div>
+            <div>${escapeHTML(obra.fiscal.email || '—')} • ${escapeHTML(obra.fiscal.contato || '—')}</div>
           </div>
-
           <div class="info-block">
             <span class="info-block-title">🏢 Fornecedor</span>
-            <div><strong>${escapeHTML(obra.fornecedor?.empresa)}</strong> ${obra.fornecedor?.cnpj ? `— CNPJ: ${escapeHTML(obra.fornecedor.cnpj)}` : ''}</div>
-            <div>Rep.: ${escapeHTML(obra.fornecedor?.representante || '—')} • ${escapeHTML(obra.fornecedor?.contato || '—')}</div>
-            ${obra.fornecedor?.email ? `<div>E-mail: ${escapeHTML(obra.fornecedor.email)}</div>` : ''}
+            <div><strong>${escapeHTML(obra.fornecedor.empresa || '—')}</strong></div>
+            ${obra.fornecedor.cnpj ? `<div>CNPJ: ${escapeHTML(obra.fornecedor.cnpj)}</div>` : ''}
+            <div>Rep.: ${escapeHTML(obra.fornecedor.representante || '—')} • ${escapeHTML(obra.fornecedor.contato || '—')}</div>
+            ${obra.fornecedor.email ? `<div>${escapeHTML(obra.fornecedor.email)}</div>` : ''}
           </div>
         </div>
 
-        <!-- Coluna 3: Prazos, Atrasos e Status da Ata -->
         <div class="card-col">
           <div class="dates-box">
-            <div class="dates-row">
-              <span><strong>Prazo Contrato:</strong> ${formatarDataBR(obra.datas?.prazoInicial)} até ${formatarDataBR(obra.datas?.prazoFinal)}</span>
-            </div>
-
-            ${avaliacao.dataComAditivo ? `
-              <div class="prazo-aditivado">
-                ⏱️ <strong>Aditivo de Prazo (+${avaliacao.diasAditivo} dias a partir do início):</strong> ${formatarDataBR(avaliacao.dataComAditivo)}
-              </div>
-            ` : ''}
-
-            <div class="dates-row">
-              <span><strong>Execução Real:</strong> ${formatarDataBR(obra.datas?.realInicial)} até ${formatarDataBR(obra.datas?.realFinal)}</span>
-            </div>
-
-            <div class="alert-atraso ${avaliacao.infoInicio.classe}">
-              ${avaliacao.infoInicio.texto}
-            </div>
-
-            ${avaliacao.infoFim ? `
-              <div class="alert-atraso ${avaliacao.infoFim.classe}">
-                ${avaliacao.infoFim.texto}
-              </div>` : ''}
+            <div><strong>Prazo contratual:</strong> ${formatarDataBR(obra.datas.prazoInicial)} a ${formatarDataBR(obra.datas.prazoFinal)}</div>
+            ${av.dataComAditivo ? `
+              <div class="prazo-aditivado">⏱️ Com aditivo (+${av.diasAditivo} dias do início): ${formatarDataBR(av.dataComAditivo)}</div>` : ''}
+            <div><strong>Execução real:</strong> ${formatarDataBR(obra.datas.realInicial)} a ${formatarDataBR(obra.datas.realFinal)}</div>
+            <div class="alert-atraso ${av.inicio.classe}">${av.inicio.texto}</div>
+            ${av.fim ? `<div class="alert-atraso ${av.fim.classe}">${av.fim.texto}</div>` : ''}
           </div>
 
-          <!-- Bloco Status da Ata -->
           <div class="ata-summary-box">
             <div class="ata-summary-header">
-              <span>📄 Ata de Abertura</span>
-              <span class="ata-fase-pill ${ata.fase === 'elaborada' ? 'fase-elaborada' : 'fase-elaborando'}">
-                ${ata.fase === 'elaborada' ? 'Elaborada' : 'Elaborando'}
-              </span>
+              <span>📄 Ata ${escapeHTML(numeroAta(obra))}</span>
+              <span class="ata-fase-pill fase-${ata.fase}">${ata.fase === 'elaborada' ? 'Elaborada' : 'Elaborando'}</span>
             </div>
-            <div class="ata-checks">
-              <span class="ata-tag">Minha Assin.: <strong>${ata.minhaAssinatura === 'sim' ? 'Sim ✅' : 'Não ⏳'}</strong></span>
-              <span class="ata-tag">Fornecedor: <strong>${ata.assinaturaFornecedor === 'sim' ? 'Sim ✅' : 'Não ⏳'}</strong></span>
-              <span class="ata-tag">Fiscal: <strong>${traducaoAssinaturaFiscal(ata.assinaturaFiscal)}</strong></span>
-            </div>
+            <div class="ata-checks">${tagsAssinaturaHTML(ata)}</div>
           </div>
         </div>
       </div>
 
       <div class="card-footer">
-        <button class="btn btn-ata btn-sm" onclick="abrirModalAta(${index})">📄 Ata & Assinaturas</button>
-        <button class="btn btn-ghost btn-sm" onclick="editarObra(${index})">✏️ Editar Obra</button>
-        <button class="btn btn-danger btn-sm" onclick="excluirObra(${index})">🗑️ Excluir</button>
+        <button type="button" class="btn btn-ata btn-sm" data-action="ata">📄 Ata & Assinaturas</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="preview">👁️ Ver Ata</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="editar">✏️ Editar</button>
+        <button type="button" class="btn btn-danger btn-sm" data-action="excluir">🗑️ Excluir</button>
       </div>
-    </article>
-  `).join('');
+    </div>
+  </article>`;
 }
 
-// Sanitização básica contra XSS
-function escapeHTML(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function tagsAssinaturaHTML(ata) {
+  const minha = ata.minhaAssinatura === 'sim';
+  const forn = ata.assinaturaFornecedor === 'sim';
+  const fiscal = ata.assinaturaFiscal === 'ata_assinada';
+  return `
+    <span class="ata-tag${minha ? ' ok' : ''}">Minha: <strong>${minha ? 'Sim ✅' : 'Não ⏳'}</strong></span>
+    <span class="ata-tag${forn ? ' ok' : ''}">Fornecedor: <strong>${forn ? 'Sim ✅' : 'Não ⏳'}</strong></span>
+    <span class="ata-tag${fiscal ? ' ok' : ''}">Fiscal: <strong>${TRAMITACAO_FISCAL[ata.assinaturaFiscal]}${fiscal ? ' ✅' : ''}</strong></span>`;
 }
 
-function escapeURI(url) {
-  try {
-    const parsed = new URL(url);
-    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '#';
-  } catch {
-    return '#';
-  }
+/* ---------- Gráfico de status ---------- */
+function renderizarGraficoStatus() {
+  const total = obras.length;
+  const max = Math.max(1, ...STATUS.map((s) => obras.filter((o) => o.status === s.valor).length));
+  const filtroAtual = $('filtroStatus').value;
+
+  $('chartTotal').textContent = plural(total, 'obra', 'obras');
+
+  $('statusChart').innerHTML = STATUS.map((s) => {
+    const lista = obras.filter((o) => o.status === s.valor);
+    const n = lista.length;
+    const pct = total ? (n / total) * 100 : 0;
+    const valor = lista.reduce((acc, o) => acc + o.valorInicial + valorAditivoDe(o), 0);
+    const largura = (n / max) * 100;
+    const pctTxt = pct.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+    return `
+      <button type="button" class="chart-row${filtroAtual === s.valor ? ' ativo' : ''}" role="listitem"
+        data-status="${s.valor}" data-tip="${escapeHTML(`${s.rotulo}: ${plural(n, 'obra', 'obras')} (${pctTxt}%) · ${formatarMoeda(valor)}`)}"
+        aria-pressed="${filtroAtual === s.valor}"
+        aria-label="${escapeHTML(`${s.rotulo}: ${n} de ${total} obras. Clique para filtrar.`)}">
+        <span class="chart-label"><span class="chart-swatch" style="background:${s.cor}"></span>${s.rotulo}</span>
+        <span class="chart-track"><span class="chart-bar" style="display:block;width:${largura}%;background:${s.cor}"></span></span>
+        <span class="chart-value"><strong>${n}</strong> <small>${pctTxt}%</small></span>
+      </button>`;
+  }).join('');
 }
 
-function fecharModal() {
-  if (modalObra) modalObra.classList.remove('open');
-}
+/* ---------- Aba de Atas ---------- */
+const PRESETS_ATA = [
+  { chave: 'todas', rotulo: 'Todas as atas', filtros: {} },
+  { chave: 'elaborando', rotulo: 'Elaborando', filtros: { fase: 'elaborando' } },
+  { chave: 'elaborada', rotulo: 'Elaboradas', filtros: { fase: 'elaborada' } },
+  { chave: 'minha', rotulo: 'Aguardando minha assinatura', filtros: { minha: 'nao' } },
+  { chave: 'fornecedor', rotulo: 'Aguardando fornecedor', filtros: { fornecedor: 'nao' } },
+  { chave: 'assinadas', rotulo: 'Assinadas pelo fiscal', filtros: { fiscal: 'ata_assinada' } },
+  { chave: 'provisoria', rotulo: 'Numeração XXX', filtros: { numero: 'provisoria' } }
+];
 
-function fecharModalAta() {
-  if (modalAta) modalAta.classList.remove('open');
-}
-
-function configurarEventos() {
-  filtroBusca?.addEventListener('input', renderizar);
-  filtroStatus?.addEventListener('change', renderizar);
-  filtroEstado?.addEventListener('change', () => {
-    atualizarOpcoesFiltrosLocalidade();
-    renderizar();
-  });
-  filtroCidade?.addEventListener('change', renderizar);
-  filtroAtraso?.addEventListener('change', renderizar);
-
-  document.getElementById('btnLimparFiltros')?.addEventListener('click', () => {
-    filtroBusca.value = '';
-    filtroStatus.value = '';
-    filtroEstado.value = '';
-    atualizarOpcoesFiltrosLocalidade();
-    filtroCidade.value = '';
-    filtroAtraso.value = '';
-    renderizar();
-  });
-
-  document.getElementById('btnNovaObra')?.addEventListener('click', () => {
-    formObra.reset();
-    document.getElementById('obraEditIndex').value = '';
-    document.getElementById('modalTitulo').textContent = 'Nova Obra';
-    teveAditivoSelect.value = 'nao';
-    atualizarCamposAditivoModal();
-    modalObra.classList.add('open');
-  });
-
-  document.getElementById('btnFecharModal')?.addEventListener('click', fecharModal);
-  document.getElementById('btnCancelarModal')?.addEventListener('click', fecharModal);
-
-  document.getElementById('btnFecharModalAta')?.addEventListener('click', fecharModalAta);
-  document.getElementById('btnCancelarModalAta')?.addEventListener('click', fecharModalAta);
-
-  // Salvar Obra
-  formObra?.addEventListener('submit', (e) => {
-    e.preventDefault();
-
-    const possuiAditivo = teveAditivoSelect.value === 'sim';
-    const tipoAditivo = tipoAditivoSelect.value;
-    const editIndex = document.getElementById('obraEditIndex').value;
-
-    // Preserva os dados da Ata se já existirem
-    const ataExistente = editIndex !== '' ? (obras[Number(editIndex)].ata || {}) : {};
-
-    const novaObra = {
-      id: document.getElementById('idObra').value.trim(),
-      af: document.getElementById('afCodigo').value.trim(),
-      status: document.getElementById('statusObra').value,
-      estado: document.getElementById('estadoObra').value,
-      cidade: document.getElementById('cidadeObra').value.trim(),
-      valorInicial: parseMoeda(valorObraInput.value),
-      pastaServidor: document.getElementById('pastaServidor').value.trim(),
-      objeto: document.getElementById('objetoContrato').value.trim(),
-      agencia: {
-        nome: document.getElementById('agenciaNome').value.trim(),
-        gerente: document.getElementById('gerenteNome').value.trim(),
-        contato: document.getElementById('gerenteContato').value.trim()
-      },
-      fiscal: {
-        nome: document.getElementById('fiscalNome').value.trim(),
-        matricula: document.getElementById('fiscalMatricula').value.trim(),
-        email: document.getElementById('fiscalEmail').value.trim(),
-        contato: document.getElementById('fiscalContato').value.trim()
-      },
-      fornecedor: {
-        empresa: document.getElementById('fornecedorEmpresa').value.trim(),
-        cnpj: document.getElementById('fornecedorCnpj').value.trim(),
-        representante: document.getElementById('representanteNome').value.trim(),
-        contato: document.getElementById('representanteContato').value.trim(),
-        email: document.getElementById('representanteEmail').value.trim()
-      },
-      datas: {
-        prazoInicial: document.getElementById('prazoInicial').value,
-        prazoFinal: document.getElementById('prazoFinal').value,
-        realInicial: document.getElementById('realInicial').value,
-        realFinal: document.getElementById('realFinal').value
-      },
-      aditivo: {
-        possui: possuiAditivo,
-        tipo: possuiAditivo ? tipoAditivo : '',
-        diasPrazo: (possuiAditivo && (tipoAditivo === 'prazo' || tipoAditivo === 'ambos'))
-          ? Number(document.getElementById('aditivoDias').value || 0)
-          : 0,
-        valorAditivo: (possuiAditivo && (tipoAditivo === 'valor' || tipoAditivo === 'ambos'))
-          ? parseMoeda(aditivoValorInput.value)
-          : 0,
-        justificativa: possuiAditivo ? document.getElementById('aditivoJustificativa').value.trim() : ''
-      },
-      ata: ataExistente
-    };
-
-    if (editIndex !== '') {
-      obras[Number(editIndex)] = novaObra;
-    } else {
-      obras.unshift(novaObra);
-    }
-
-    salvarNoStorage();
-    fecharModal();
-  });
-
-  // Salvar Fases e Dados da Ata
-  formAta?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const index = Number(document.getElementById('ataObraIndex').value);
-    if (isNaN(index) || !obras[index]) return;
-
-    obras[index].ata = capturarDadosFormularioAta();
-    salvarNoStorage();
-    fecharModalAta();
-  });
-
-  // Gerar e Imprimir Documento da Ata
-  document.getElementById('btnGerarDocumentoAta')?.addEventListener('click', () => {
-    const index = Number(document.getElementById('ataObraIndex').value);
-    if (isNaN(index) || !obras[index]) return;
-
-    // Salva automaticamente as alterações antes de gerar
-    obras[index].ata = capturarDadosFormularioAta();
-    salvarNoStorage();
-
-    gerarJanelaImpressaoAta(obras[index]);
-  });
-
-  // Backup e Restauração JSON
-  document.getElementById('btnExportar')?.addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(obras, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `backup-diario-obra-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  document.getElementById('inputImportar')?.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const dadosImportados = JSON.parse(event.target.result);
-        if (Array.isArray(dadosImportados)) {
-          obras = dadosImportados;
-          salvarNoStorage();
-          alert('Backup restaurado com sucesso!');
-        } else {
-          alert('Arquivo JSON inválido.');
-        }
-      } catch {
-        alert('Erro ao ler o arquivo de backup.');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  });
-}
-
-function capturarDadosFormularioAta() {
+function lerFiltrosAta() {
   return {
-    fase: document.getElementById('ataFase').value,
-    minhaAssinatura: document.getElementById('ataMinhaAssinatura').value,
-    assinaturaFornecedor: document.getElementById('ataAssinaturaFornecedor').value,
-    assinaturaFiscal: document.getElementById('ataAssinaturaFiscal').value,
-    dataReuniao: document.getElementById('ataDataReuniao').value,
-    horaReuniao: document.getElementById('ataHoraReuniao').value,
-    emailContato: document.getElementById('ataEmailContato').value.trim(),
-    auxiliarNome: document.getElementById('ataAuxiliarNome').value.trim(),
-    auxiliarCargoMatricula: document.getElementById('ataAuxiliarCargoMatricula').value.trim(),
-    auxiliarContato: document.getElementById('ataAuxiliarContato').value.trim(),
-    fiscalCargo: document.getElementById('ataFiscalCargo').value.trim(),
-    horarioExecucao: document.getElementById('ataHorarioExecucao').value.trim()
+    busca: $('ataFiltroBusca').value.toLowerCase().trim(),
+    fase: $('ataFiltroFase').value,
+    minha: $('ataFiltroMinha').value,
+    fornecedor: $('ataFiltroFornecedor').value,
+    fiscal: $('ataFiltroFiscal').value,
+    numero: $('ataFiltroNumero').value
   };
 }
 
-// Abrir Modal da Ata
-window.abrirModalAta = function(index) {
-  const o = obras[index];
-  if (!o) return;
-
-  const ata = o.ata || {};
-  const hojeStr = new Date().toISOString().split('T')[0];
-
-  document.getElementById('ataObraIndex').value = index;
-  document.getElementById('modalAtaTitulo').textContent = `📄 Ata de Abertura — ${o.id} (${o.agencia?.nome || ''})`;
-
-  document.getElementById('ataFase').value = ata.fase || 'elaborando';
-  document.getElementById('ataMinhaAssinatura').value = ata.minhaAssinatura || 'nao';
-  document.getElementById('ataAssinaturaFornecedor').value = ata.assinaturaFornecedor || 'nao';
-  document.getElementById('ataAssinaturaFiscal').value = ata.assinaturaFiscal || 'nao_iniciado';
-
-  document.getElementById('ataDataReuniao').value = ata.dataReuniao || hojeStr;
-  document.getElementById('ataHoraReuniao').value = ata.horaReuniao || '10:00';
-  document.getElementById('ataEmailContato').value = ata.emailContato || o.fiscal?.email || '1717_cotacao@bnb.gov.br';
-  document.getElementById('ataAuxiliarNome').value = ata.auxiliarNome || '';
-  document.getElementById('ataAuxiliarCargoMatricula').value = ata.auxiliarCargoMatricula || '';
-  document.getElementById('ataAuxiliarContato').value = ata.auxiliarContato || '';
-  document.getElementById('ataFiscalCargo').value = ata.fiscalCargo || 'Engenheiro Civil';
-  document.getElementById('ataHorarioExecucao').value = ata.horarioExecucao || 'na semana de 08:00hs às 18:00hs, e aos finais de semana 07:00hs às 17:00hs';
-
-  modalAta.classList.add('open');
-};
-
-// Gera o Documento Oficial da Ata substituindo todos os campos da Obra
-function gerarJanelaImpressaoAta(obra) {
-  const ata = obra.ata || {};
-  const empresa = escapeHTML(obra.fornecedor?.empresa || '[EMPRESA]');
-  const cnpj = escapeHTML(obra.fornecedor?.cnpj || '[CNPJ]');
-  const af = escapeHTML(obra.af || '[AF]');
-  const objeto = escapeHTML(obra.objeto || '[OBJETO DO CONTRATO]');
-  const agencia = escapeHTML(obra.agencia?.nome || '[AGÊNCIA]');
-  const uf = escapeHTML(obra.estado || '[UF]');
-  const agenciaComUf = `${agencia} – ${uf}`;
-
-  const dataReuniaoBR = formatarDataBR(ata.dataReuniao);
-  const horaReuniao = escapeHTML(ata.horaReuniao || '10:00');
-
-  const fiscalNome = escapeHTML(obra.fiscal?.nome || '[FISCAL]');
-  const fiscalMatricula = escapeHTML(obra.fiscal?.matricula || '');
-  const fiscalCargo = escapeHTML(ata.fiscalCargo || 'Engenheiro Civil');
-  const fiscalContato = escapeHTML(obra.fiscal?.contato || '');
-
-  const auxiliarNome = escapeHTML(ata.auxiliarNome || '[AUXILIAR TÉCNICO]');
-  const auxiliarCargoMat = escapeHTML(ata.auxiliarCargoMatricula || '');
-  const auxiliarContato = escapeHTML(ata.auxiliarContato || '');
-
-  const repNome = escapeHTML(obra.fornecedor?.representante || '[REPRESENTANTE]');
-
-  const dataInicioBR = formatarDataBR(obra.datas?.prazoInicial);
-  const diaSemanaInicio = obterDiaSemanaPT(obra.datas?.prazoInicial);
-  const inicioTexto = obra.datas?.prazoInicial
-    ? `${dataInicioBR} (${diaSemanaInicio})`
-    : '[DATA DE INÍCIO]';
-
-  const horarioExec = escapeHTML(ata.horarioExecucao || 'na semana de 08:00hs às 18:00hs, e aos finais de semana 07:00hs às 17:00hs');
-  const emailExec = escapeHTML(ata.emailContato || '1717_cotacao@bnb.gov.br');
-
-  const janela = window.open('', '_blank', 'width=900,height=800');
-  janela.document.write(`
-    <!DOCTYPE html>
-    <html lang="pt-BR">
-    <head>
-      <meta charset="UTF-8">
-      <title>ATA DE ABERTURA DE OBRA - ${agencia} (${uf}) - ${af}</title>
-      <style>
-        @page { margin: 2cm; }
-        body {
-          font-family: Arial, Helvetica, sans-serif;
-          font-size: 11pt;
-          line-height: 1.45;
-          color: #000;
-          max-width: 800px;
-          margin: 0 auto;
-          padding: 20px;
-        }
-        .no-print {
-          background: #1c1b18;
-          color: #fff;
-          padding: 12px 18px;
-          border-radius: 8px;
-          margin-bottom: 24px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-        .btn-print {
-          background: #d97706;
-          color: #fff;
-          border: none;
-          padding: 8px 16px;
-          border-radius: 6px;
-          font-weight: bold;
-          cursor: pointer;
-        }
-        @media print {
-          .no-print { display: none; }
-          body { padding: 0; }
-        }
-        h1 {
-          font-size: 12pt;
-          text-align: justify;
-          margin-bottom: 12px;
-        }
-        p {
-          text-align: justify;
-          margin-bottom: 10px;
-        }
-        table {
-          width: 100%;
-          border-collapse: collapse;
-          margin: 14px 0;
-          font-size: 10.5pt;
-        }
-        th, td {
-          border: 1px solid #000;
-          padding: 7px 10px;
-          text-align: left;
-        }
-        th {
-          background-color: #f2f2f2;
-        }
-        ul {
-          margin: 8px 0 14px 22px;
-          text-align: justify;
-        }
-        li {
-          margin-bottom: 6px;
-        }
-        .assinaturas {
-          margin-top: 50px;
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 40px 24px;
-          text-align: center;
-        }
-        .assinatura-box {
-          padding-top: 8px;
-        }
-        .linha-assinatura {
-          border-top: 1px solid #000;
-          padding-top: 5px;
-          font-size: 10pt;
-        }
-        .assinatura-full {
-          grid-column: 1 / -1;
-          max-width: 360px;
-          margin: 10px auto 0;
-          width: 100%;
-        }
-      </style>
-    </head>
-    <body>
-      <div class="no-print">
-        <span>Visualização da Ata preenchida automaticamente com os dados da obra.</span>
-        <button class="btn-print" onclick="window.print()">🖨️ Imprimir / Salvar PDF</button>
-      </div>
-
-      <h1>ATA DA REUNIÃO - Abertura da Contratação para os ${objeto}</h1>
-
-      <p>
-        <strong>Empresa:</strong> ${empresa}<br>
-        <strong>CNPJ:</strong> ${cnpj}<br>
-        <strong>AUTORIZAÇÃO DE FORNECIMENTO N° ${af}</strong>
-      </p>
-
-      <p>
-        Às ${horaReuniao}h do dia ${dataReuniaoBR} foi realizada reunião de abertura para os ${objeto}, na ${agenciaComUf}, contando com as seguintes participações:
-      </p>
-
-      <table>
-        <thead>
-          <tr>
-            <th style="width: 48%;">FUNÇÕES</th>
-            <th style="width: 52%;">NOME</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Fiscal técnico(a) do contrato – ${fiscalCargo}</td>
-            <td>${fiscalNome}${fiscalMatricula ? ` – ${fiscalMatricula}` : ''}</td>
-          </tr>
-          ${auxiliarNome && auxiliarNome !== '[AUXILIAR TÉCNICO]' ? `
-          <tr>
-            <td>Auxiliar da fiscalização – ${escapeHTML(auxiliarCargoMat.split('-')[0].trim())}</td>
-            <td>${auxiliarNome}${auxiliarCargoMat.includes('-') ? ` – ${escapeHTML(auxiliarCargoMat.split('-')[1].trim())}` : ''}</td>
-          </tr>` : ''}
-          <tr>
-            <td>Representante – ${empresa}</td>
-            <td>${repNome}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <p>Na reunião foram discutidas as seguintes questões de relevância a respeito da referida obra:</p>
-
-      <ul>
-        <li>Apresentação do(a) fiscal técnico(a) da obra e auxiliares técnicos da fiscalização;</li>
-        <li>Esclarecimento dos canais de comunicação com destaque para o registro de que nenhuma alteração na especificação ou quantidade dos serviços deve ser realizada sem prévio conhecimento e consentimento da fiscalização;</li>
-        <li>Esclarecimento que as atividades só podem ser iniciadas após emissão da Anotação de Responsabilidade Técnica (ART) definitiva;</li>
-        <li>Verificação de todos os itens da planilha contratual e possíveis divergências com a situação in loco deve acontecer no início do prazo contratual;</li>
-        <li>Empresa deve se dirigir à Prefeitura local para obter informações atualizadas sobre a emissão da nota fiscal, como a necessidade de RANFS, ISS retido, base de cálculo e dedução aplicável;</li>
-        <li>Caso a empresa opte por aplicar deduções na base de cálculo do ISS, poderá ser necessário apresentar as notas fiscais dos materiais para comprovação. Se a Prefeitura não aceitar a dedução e solicitar a correção da nota, o Banco pedirá o cancelamento e a emissão de uma nova nota, sem dedução ou com valores devidamente comprovados;</li>
-        <li>Cumpre ressaltar que, para os serviços de pintura, o termo “similar” deve ser entendido como referência a marcas de tinta de primeira linha ou de qualidade equivalente ou superior. Caso não haja disponibilidade do material compatível com o especificado, a contratada deverá submeter previamente à apreciação e aprovação da fiscalização, por meio do fiscal responsável, somente em caso positivo, efetivar a compra e aplicação do material;</li>
-        <li>O executor da obra firmou o compromisso de enviar os dados dos colaboradores (Nome, RG e CPF), que executarão a intervenção na unidade e os vínculos empregatícios;</li>
-        <li>Foi realizada uma vistoria técnica pelo contratado à Agência;</li>
-        <li>Esclarecimentos referentes aos prazos contratuais, sendo enfatizada a data limite para emissão do documento de responsabilidade técnica, e que o prazo de execução da obra caso não seja cumprido sofrerá sanções contratuais, e o pagamento ocorrerá mediante medições quinzenais (conforme ${af});</li>
-        <li>O fornecedor deverá encaminhar as Notas Fiscais dos materiais em conformidade com as especificações da planilha contratual, assim como evidenciá-los no local da obra;</li>
-        <li>Esclarecimento sobre o uso obrigatório de fardamento e identificação dos funcionários da empresa que executarão os serviços da AF em questão;</li>
-        <li>Esclarecimento sobre a obrigação do uso de EPI’s (Equipamentos de Proteção Individual) assim como a obrigação de execução da obra com a devida segurança de acordo com as atividades desenvolvidas, conforme disciplinado nos normativos de segurança vigentes;</li>
-        <li>As evidências deverão ser enviadas diariamente ao longo da obra, com fotos/vídeos do antes, durante execução e após de cada item contratual. As fotos/vídeos devem conter geolocalização, data e horário e o seu envio diário será no grupo de acompanhamento da obra (WhatsApp);</li>
-        <li>Justificativa da importância da solicitação de qualquer tipo de aditivo (prazo e/ou valor), no prazo de 10 (dez) dias a contar do início da obra, tendo em vista a necessidade de tramitação do processo internamente;</li>
-        <li>Esclarecimento sobre a proibição de execução de quaisquer serviços não previstos na planilha contratual sem validação expressa do Banco através de um processo de aditivo;</li>
-        <li>Esclarecimento sobre a execução da obra em concordância com a planilha contratada e projetos disponibilizados. Em caso de solicitação de modificações por parte de funcionários e/ou necessidade de qualquer tipo de ajuste, o(a) fiscal da obra deverá ser comunicado(a) de forma antecipada para se manifestar sobre a solicitação.</li>
-      </ul>
-
-      <p>Após manifestação das partes restaram os seguintes compromissos com seus respectivos responsáveis:</p>
-
-      <ul>
-        <li>Obra prevista para iniciar dia <strong>${inicioTexto}</strong>;</li>
-        <li>Execução dos serviços ${horarioExec}.</li>
-      </ul>
-
-      <p>
-        <strong>Contatos para assuntos relacionados à execução:</strong><br>
-        a) E-mail: ${emailExec};<br>
-        b) Fiscal do Contrato: ${fiscalContato ? `${fiscalContato} – ` : ''}${fiscalNome};<br>
-        ${auxiliarNome && auxiliarNome !== '[AUXILIAR TÉCNICO]' ? `c) Suporte Técnico: ${auxiliarContato ? `${auxiliarContato} – ` : ''}${auxiliarNome}.` : ''}
-      </p>
-
-      <p>
-        Não tendo nada mais a registrar, a reunião foi encerrada, sendo elaborada a presente ata que segue assinada pelas partes, que leram o documento e concordaram com todos os termos.
-      </p>
-
-      <div class="assinaturas">
-        <div class="assinatura-box">
-          <div class="linha-assinatura">
-            <strong>${fiscalNome}</strong><br>
-            Fiscal do Contrato – ${fiscalCargo}
-          </div>
-        </div>
-
-        ${auxiliarNome && auxiliarNome !== '[AUXILIAR TÉCNICO]' ? `
-        <div class="assinatura-box">
-          <div class="linha-assinatura">
-            <strong>${auxiliarNome}</strong><br>
-            ${escapeHTML(auxiliarCargoMat.split('-')[0].trim())}
-          </div>
-        </div>` : ''}
-
-        <div class="assinatura-box assinatura-full">
-          <div class="linha-assinatura">
-            <strong>${empresa}</strong><br>
-            ${repNome}
-          </div>
-        </div>
-      </div>
-    </body>
-    </html>
-  `);
-  janela.document.close();
+function ataPassaFiltros(obra, f) {
+  const a = obra.ata;
+  if (f.fase && a.fase !== f.fase) return false;
+  if (f.minha && a.minhaAssinatura !== f.minha) return false;
+  if (f.fornecedor && a.assinaturaFornecedor !== f.fornecedor) return false;
+  if (f.fiscal && a.assinaturaFiscal !== f.fiscal) return false;
+  if (f.numero === 'provisoria' && !ataProvisoria(obra)) return false;
+  if (f.numero === 'oficial' && ataProvisoria(obra)) return false;
+  if (f.busca) {
+    const alvo = [numeroAta(obra), obra.af, obra.id, obra.cidade, obra.estado, obra.agencia.nome,
+      obra.fornecedor.empresa, obra.objeto].join(' ').toLowerCase();
+    if (!alvo.includes(f.busca)) return false;
+  }
+  return true;
 }
 
-// Editar Obra
-window.editarObra = function(index) {
-  const o = obras[index];
-  if (!o) return;
+function renderizarAtas() {
+  const f = lerFiltrosAta();
 
-  document.getElementById('obraEditIndex').value = index;
-  document.getElementById('modalTitulo').textContent = `Editar Obra — ${o.id}`;
+  const pendentesFiscal = obras.filter((o) => o.ata.assinaturaFiscal !== 'ata_assinada').length;
+  $('tabAtasPendentes').textContent = pendentesFiscal;
+  $('tabAtasPendentes').hidden = pendentesFiscal === 0;
 
-  document.getElementById('idObra').value = o.id || '';
-  document.getElementById('afCodigo').value = o.af || '';
-  document.getElementById('statusObra').value = o.status || 'planejamento';
-  document.getElementById('estadoObra').value = o.estado || '';
-  document.getElementById('cidadeObra').value = o.cidade || '';
-  valorObraInput.value = o.valorInicial ? formatarMoeda(o.valorInicial) : '';
-  document.getElementById('pastaServidor').value = o.pastaServidor || '';
-  document.getElementById('objetoContrato').value = o.objeto || '';
+  // Resumo clicável
+  const semBusca = { ...f, busca: '' };
+  $('ataResumo').innerHTML = PRESETS_ATA.map((p) => {
+    const filtrosPreset = { busca: '', fase: '', minha: '', fornecedor: '', fiscal: '', numero: '', ...p.filtros };
+    const qtd = obras.filter((o) => ataPassaFiltros(o, filtrosPreset)).length;
+    const ativo = Object.keys(filtrosPreset).every((k) => k === 'busca' || filtrosPreset[k] === semBusca[k]);
+    return `<button type="button" class="ata-resumo-item${ativo ? ' ativo' : ''}" data-preset="${p.chave}" aria-pressed="${ativo}">
+              <strong>${qtd}</strong><span>${p.rotulo}</span>
+            </button>`;
+  }).join('');
 
-  document.getElementById('agenciaNome').value = o.agencia?.nome || '';
-  document.getElementById('gerenteNome').value = o.agencia?.gerente || '';
-  document.getElementById('gerenteContato').value = o.agencia?.contato || '';
+  const lista = obras
+    .filter((o) => ataPassaFiltros(o, f))
+    .sort((a, b) => {
+      const ca = etapasAta(a.ata).every(Boolean) ? 1 : 0;
+      const cb = etapasAta(b.ata).every(Boolean) ? 1 : 0;
+      if (ca !== cb) return ca - cb;
+      return (b.ata.dataReuniao || '').localeCompare(a.ata.dataReuniao || '');
+    });
 
-  document.getElementById('fiscalNome').value = o.fiscal?.nome || '';
-  document.getElementById('fiscalMatricula').value = o.fiscal?.matricula || '';
-  document.getElementById('fiscalEmail').value = o.fiscal?.email || '';
-  document.getElementById('fiscalContato').value = o.fiscal?.contato || '';
+  $('atasMeta').textContent = lista.length === obras.length
+    ? plural(obras.length, 'ata', 'atas')
+    : `Mostrando ${lista.length} de ${obras.length} atas`;
 
-  document.getElementById('fornecedorEmpresa').value = o.fornecedor?.empresa || '';
-  document.getElementById('fornecedorCnpj').value = o.fornecedor?.cnpj || '';
-  document.getElementById('representanteNome').value = o.fornecedor?.representante || '';
-  document.getElementById('representanteContato').value = o.fornecedor?.contato || '';
-  document.getElementById('representanteEmail').value = o.fornecedor?.email || '';
-
-  document.getElementById('prazoInicial').value = o.datas?.prazoInicial || '';
-  document.getElementById('prazoFinal').value = o.datas?.prazoFinal || '';
-  document.getElementById('realInicial').value = o.datas?.realInicial || '';
-  document.getElementById('realFinal').value = o.datas?.realFinal || '';
-
-  const ad = o.aditivo || { possui: false };
-  teveAditivoSelect.value = ad.possui ? 'sim' : 'nao';
-  tipoAditivoSelect.value = ad.tipo || 'prazo';
-  document.getElementById('aditivoDias').value = ad.diasPrazo || '';
-  aditivoValorInput.value = ad.valorAditivo ? formatarMoeda(ad.valorAditivo) : '';
-  document.getElementById('aditivoJustificativa').value = ad.justificativa || '';
-  atualizarCamposAditivoModal();
-
-  modalObra.classList.add('open');
-};
-
-// Excluir Obra
-window.excluirObra = function(index) {
-  const o = obras[index];
-  if (!o) return;
-  if (confirm(`Deseja realmente excluir a obra "${o.id}" (${o.agencia?.nome || ''})?`)) {
-    obras.splice(index, 1);
-    salvarNoStorage();
+  if (lista.length === 0) {
+    $('atasLista').innerHTML = `
+      <div class="empty-state">
+        <h3>Nenhuma ata encontrada</h3>
+        <p>Ajuste os filtros de fase e assinaturas acima.</p>
+      </div>`;
+    return;
   }
-};
+
+  $('atasLista').innerHTML = lista.map((obra) => {
+    const a = obra.ata;
+    const etapas = etapasAta(a);
+    const feitas = etapas.filter(Boolean).length;
+    const local = [obra.cidade, obra.estado ? `(${obra.estado})` : ''].filter(Boolean).join(' ') || 'Local não informado';
+    return `
+    <article class="ata-row" data-uid="${escapeHTML(obra.uid)}">
+      <div>
+        <div class="ata-numero">${escapeHTML(numeroAta(obra))}</div>
+        ${ataProvisoria(obra) ? '<span class="ata-provisoria">Numeração provisória</span>' : ''}
+        <div class="ata-data">Reunião: ${formatarDataBR(a.dataReuniao)}${a.dataReuniao ? ` às ${escapeHTML(a.horaReuniao)}` : ''}</div>
+      </div>
+      <div>
+        <div class="ata-obra-titulo">${escapeHTML(local)} — ${escapeHTML(rotuloAF(obra.af))}</div>
+        <div class="ata-obra-sub">${escapeHTML(obra.agencia.nome || '—')} • ${escapeHTML(obra.fornecedor.empresa || '—')}</div>
+      </div>
+      <div class="ata-status-col">
+        <div class="ata-summary-header" style="color:inherit">
+          <span class="ata-fase-pill fase-${a.fase}">${a.fase === 'elaborada' ? '🟢 Elaborada' : '🟡 Elaborando'}</span>
+        </div>
+        <div class="ata-checks">${tagsAssinaturaHTML(a)}</div>
+        <div class="ata-progresso" aria-hidden="true">${etapas.map((ok) => `<i class="${ok ? 'ok' : ''}"></i>`).join('')}</div>
+        <div class="ata-progresso-label">${feitas} de 4 etapas concluídas</div>
+      </div>
+      <div class="ata-acoes">
+        <button type="button" class="btn btn-ata btn-sm" data-action="ata">✏️ Editar ata</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="preview">👁️ Ver / PDF</button>
+      </div>
+    </article>`;
+  }).join('');
+}
+
+/* =========================================================
+   Modais (abrir/fechar, ESC, foco)
+   ========================================================= */
+function abrirModal(id, focoId) {
+  const m = $(id);
+  if (!m) return;
+  ultimoFoco = document.activeElement;
+  m.classList.add('open');
+  m.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('modal-aberto');
+  m.scrollTop = 0;
+  const alvo = focoId ? $(focoId) : m.querySelector('input:not([type=hidden]), select, textarea, button');
+  if (alvo && window.matchMedia('(pointer: fine)').matches) setTimeout(() => alvo.focus(), 30);
+}
+
+function fecharModal(id) {
+  const m = $(id);
+  if (!m) return;
+  m.classList.remove('open');
+  m.setAttribute('aria-hidden', 'true');
+  if (!document.querySelector('.modal-backdrop.open')) document.body.classList.remove('modal-aberto');
+  if (ultimoFoco && document.contains(ultimoFoco)) ultimoFoco.focus();
+}
+
+function modalAbertoNoTopo() {
+  const abertos = [...document.querySelectorAll('.modal-backdrop.open')];
+  return abertos[abertos.length - 1];
+}
+
+/* =========================================================
+   Modal de Obra
+   ========================================================= */
+function atualizarCamposAditivo() {
+  const teve = $('teveAditivo').value === 'sim';
+  const tipo = $('tipoAditivo').value;
+  $('grupoTipoAditivo').hidden = !teve;
+  $('grupoCamposAditivo').hidden = !teve;
+  $('grupoJustificativaAditivo').hidden = !teve;
+  $('campoAditivoPrazo').hidden = !(teve && (tipo === 'prazo' || tipo === 'ambos'));
+  $('campoAditivoValor').hidden = !(teve && (tipo === 'valor' || tipo === 'ambos'));
+}
+
+function abrirNovaObra() {
+  $('formObra').reset();
+  $('obraEditUid').value = '';
+  $('modalTitulo').textContent = 'Nova Obra';
+  atualizarCamposAditivo();
+  abrirModal('modalObra', 'idObra');
+}
+
+function abrirEdicaoObra(uid) {
+  const o = obraPorUid(uid);
+  if (!o) return;
+  $('formObra').reset();
+  $('obraEditUid').value = o.uid;
+  $('modalTitulo').textContent = `Editar Obra — ${o.id || o.cidade}`;
+
+  $('idObra').value = o.id;
+  $('afCodigo').value = o.af;
+  $('statusObra').value = o.status;
+  $('estadoObra').value = o.estado;
+  $('cidadeObra').value = o.cidade;
+  $('valorObra').value = o.valorInicial ? formatarMoeda(o.valorInicial) : '';
+  $('pastaServidor').value = o.pastaServidor;
+  $('objetoContrato').value = o.objeto;
+
+  $('agenciaNome').value = o.agencia.nome;
+  $('gerenteNome').value = o.agencia.gerente;
+  $('gerenteContato').value = o.agencia.contato;
+
+  $('fiscalNome').value = o.fiscal.nome;
+  $('fiscalMatricula').value = o.fiscal.matricula;
+  $('fiscalEmail').value = o.fiscal.email;
+  $('fiscalContato').value = o.fiscal.contato;
+
+  $('fornecedorEmpresa').value = o.fornecedor.empresa;
+  $('fornecedorCnpj').value = o.fornecedor.cnpj;
+  $('representanteNome').value = o.fornecedor.representante;
+  $('representanteContato').value = o.fornecedor.contato;
+  $('representanteEmail').value = o.fornecedor.email;
+
+  $('prazoInicial').value = o.datas.prazoInicial;
+  $('prazoFinal').value = o.datas.prazoFinal;
+  $('realInicial').value = o.datas.realInicial;
+  $('realFinal').value = o.datas.realFinal;
+
+  $('teveAditivo').value = o.aditivo.possui ? 'sim' : 'nao';
+  $('tipoAditivo').value = o.aditivo.tipo || 'prazo';
+  $('aditivoDias').value = o.aditivo.diasPrazo || '';
+  $('aditivoValor').value = o.aditivo.valorAditivo ? formatarMoeda(o.aditivo.valorAditivo) : '';
+  $('aditivoJustificativa').value = o.aditivo.justificativa;
+  atualizarCamposAditivo();
+
+  abrirModal('modalObra', 'idObra');
+}
+
+function validarDatasObra() {
+  const pi = $('prazoInicial');
+  const pf = $('prazoFinal');
+  const ri = $('realInicial');
+  const rf = $('realFinal');
+  pf.setCustomValidity(pi.value && pf.value && pf.value < pi.value
+    ? 'O prazo final não pode ser anterior ao prazo inicial.' : '');
+  rf.setCustomValidity(ri.value && rf.value && rf.value < ri.value
+    ? 'O término real não pode ser anterior ao início real.' : '');
+  const valor = $('valorObra');
+  valor.setCustomValidity(valor.value && parseMoeda(valor.value) <= 0 ? 'Informe um valor maior que zero.' : '');
+}
+
+function salvarObra(e) {
+  e.preventDefault();
+  const form = $('formObra');
+  validarDatasObra();
+  if (!form.reportValidity()) return;
+
+  const uidEdicao = $('obraEditUid').value;
+  const existente = uidEdicao ? obraPorUid(uidEdicao) : null;
+  const idNovo = $('idObra').value.trim();
+
+  const duplicada = obras.find((o) => o.id.toLowerCase() === idNovo.toLowerCase() && o.uid !== uidEdicao);
+  if (duplicada && !confirm(`Já existe uma obra com o ID "${idNovo}" (${duplicada.cidade}). Salvar mesmo assim?`)) return;
+
+  const possui = $('teveAditivo').value === 'sim';
+  const tipo = possui ? $('tipoAditivo').value : '';
+
+  const dados = normalizarObra({
+    uid: existente ? existente.uid : gerarUid(),
+    id: idNovo,
+    af: $('afCodigo').value,
+    status: $('statusObra').value,
+    estado: $('estadoObra').value,
+    cidade: $('cidadeObra').value,
+    valorInicial: parseMoeda($('valorObra').value),
+    pastaServidor: $('pastaServidor').value,
+    objeto: $('objetoContrato').value,
+    agencia: { nome: $('agenciaNome').value, gerente: $('gerenteNome').value, contato: $('gerenteContato').value },
+    fiscal: {
+      nome: $('fiscalNome').value, matricula: $('fiscalMatricula').value,
+      email: $('fiscalEmail').value, contato: $('fiscalContato').value
+    },
+    fornecedor: {
+      empresa: $('fornecedorEmpresa').value, cnpj: $('fornecedorCnpj').value,
+      representante: $('representanteNome').value, contato: $('representanteContato').value,
+      email: $('representanteEmail').value
+    },
+    datas: {
+      prazoInicial: $('prazoInicial').value, prazoFinal: $('prazoFinal').value,
+      realInicial: $('realInicial').value, realFinal: $('realFinal').value
+    },
+    aditivo: {
+      possui,
+      tipo,
+      diasPrazo: tipo === 'prazo' || tipo === 'ambos' ? Number($('aditivoDias').value || 0) : 0,
+      valorAditivo: tipo === 'valor' || tipo === 'ambos' ? parseMoeda($('aditivoValor').value) : 0,
+      justificativa: possui ? $('aditivoJustificativa').value : ''
+    },
+    ata: existente ? existente.ata : ataPadrao(), // nova obra → nova ata com número XXX
+    criadoEm: existente ? existente.criadoEm : undefined,
+    atualizadoEm: new Date().toISOString()
+  });
+
+  if (existente) {
+    obras[obras.indexOf(existente)] = dados;
+  } else {
+    obras.unshift(dados);
+    expandidos.add(dados.uid);
+  }
+
+  salvarERenderizar();
+  fecharModal('modalObra');
+  toast(existente ? 'Obra atualizada ✅' : 'Obra cadastrada ✅');
+}
+
+function excluirObra(uid) {
+  const o = obraPorUid(uid);
+  if (!o) return;
+  if (!confirm(`Excluir a obra "${o.id || o.cidade}" (${o.agencia.nome || 'sem agência'})?\nA ata vinculada também será removida.`)) return;
+  obras = obras.filter((x) => x.uid !== uid);
+  expandidos.delete(uid);
+  salvarERenderizar();
+  toast('Obra excluída');
+}
+
+/* =========================================================
+   Modal da Ata
+   ========================================================= */
+function abrirModalAta(uid) {
+  const o = obraPorUid(uid);
+  if (!o) return;
+  const a = o.ata;
+
+  $('ataObraUid').value = o.uid;
+  $('modalAtaTitulo').textContent = `📄 Ata — ${[o.cidade, o.estado && `(${o.estado})`].filter(Boolean).join(' ')} • ${rotuloAF(o.af)}`;
+
+  $('ataFase').value = a.fase;
+  $('ataMinhaAssinatura').value = a.minhaAssinatura;
+  $('ataAssinaturaFornecedor').value = a.assinaturaFornecedor;
+  $('ataAssinaturaFiscal').value = a.assinaturaFiscal;
+
+  $('ataNumero').value = a.numero;
+  $('ataUnidade').value = a.unidade;
+  $('ataLocalEmissao').value = a.localEmissao;
+
+  $('ataDataReuniao').value = a.dataReuniao || hojeISO();
+  $('ataHoraReuniao').value = a.horaReuniao;
+  $('ataEmailContato').value = a.emailContato || o.fiscal.email || CONFIG.ata.emailContato;
+  $('ataAuxiliarNome').value = a.auxiliarNome;
+  $('ataAuxiliarCargo').value = a.auxiliarCargo;
+  $('ataAuxiliarMatricula').value = a.auxiliarMatricula;
+  $('ataAuxiliarContato').value = a.auxiliarContato;
+  $('ataFiscalCargo').value = a.fiscalCargo;
+  $('ataHorarioExecucao').value = a.horarioExecucao;
+
+  abrirModal('modalAta', 'ataFase');
+}
+
+function capturarAta() {
+  return normalizarAta({
+    numero: $('ataNumero').value,
+    unidade: $('ataUnidade').value,
+    localEmissao: $('ataLocalEmissao').value,
+    fase: $('ataFase').value,
+    minhaAssinatura: $('ataMinhaAssinatura').value,
+    assinaturaFornecedor: $('ataAssinaturaFornecedor').value,
+    assinaturaFiscal: $('ataAssinaturaFiscal').value,
+    dataReuniao: $('ataDataReuniao').value,
+    horaReuniao: $('ataHoraReuniao').value,
+    emailContato: $('ataEmailContato').value,
+    auxiliarNome: $('ataAuxiliarNome').value,
+    auxiliarCargo: $('ataAuxiliarCargo').value,
+    auxiliarMatricula: $('ataAuxiliarMatricula').value,
+    auxiliarContato: $('ataAuxiliarContato').value,
+    fiscalCargo: $('ataFiscalCargo').value,
+    horarioExecucao: $('ataHorarioExecucao').value
+  });
+}
+
+function salvarAtaDoFormulario() {
+  const o = obraPorUid($('ataObraUid').value);
+  if (!o) return null;
+  o.ata = capturarAta();
+  o.atualizadoEm = new Date().toISOString();
+  salvarERenderizar();
+  return o;
+}
+
+/* =========================================================
+   Documento da Ata (modelo institucional)
+   ========================================================= */
+function campo(valor, marcador) {
+  return valor ? escapeHTML(valor) : `<mark class="ata-pendente">[${marcador}]</mark>`;
+}
+
+function gerarHTMLAta(obra) {
+  const a = obra.ata;
+  const objetoLimpo = (obra.objeto || '').replace(/[\s.;,]+$/, '');
+  const objeto = campo(objetoLimpo, 'OBJETO DO CONTRATO');
+  const empresa = campo(obra.fornecedor.empresa, 'EMPRESA');
+  const cnpj = campo(obra.fornecedor.cnpj, 'CNPJ');
+  const af = campo(obra.af, 'AF');
+  const rep = campo(obra.fornecedor.representante, 'REPRESENTANTE');
+  const fiscalNome = campo(obra.fiscal.nome, 'FISCAL');
+  const fiscalCargo = escapeHTML(a.fiscalCargo || CONFIG.ata.fiscalCargo);
+  const temAux = Boolean(a.auxiliarNome);
+
+  const inicio = obra.datas.prazoInicial
+    ? `${formatarDataBR(obra.datas.prazoInicial)} (${diaSemana(obra.datas.prazoInicial)})`
+    : '<mark class="ata-pendente">[DATA DE INÍCIO]</mark>';
+
+  const dataReuniao = a.dataReuniao ? formatarDataBR(a.dataReuniao) : '<mark class="ata-pendente">[DATA]</mark>';
+  const localData = `${escapeHTML(a.localEmissao)}${a.dataReuniao ? `, ${dataPorExtenso(a.dataReuniao)}` : ''}.`;
+
+  let letra = 'a';
+  const proxLetra = () => { const l = letra; letra = String.fromCharCode(letra.charCodeAt(0) + 1); return l; };
+
+  return `
+  <table class="ata-doc">
+    <thead>
+      <tr><td>
+        <div class="ata-cabecalho">
+          <img src="${CONFIG.ata.imagemCabecalho}" alt="Cabeçalho institucional" />
+          <div class="ata-cabecalho-texto">
+            <div class="ata-cabecalho-titulo">Ata de Reunião ${escapeHTML(numeroAta(obra))}</div>
+            <div class="ata-cabecalho-local">${localData}</div>
+          </div>
+        </div>
+        <div class="ata-cabecalho-regua"></div>
+      </td></tr>
+    </thead>
+    <tfoot>
+      <tr><td>
+        <div class="ata-rodape">Este documento está classificado como: <span>${escapeHTML(CONFIG.ata.classificacao)}</span></div>
+      </td></tr>
+    </tfoot>
+    <tbody>
+      <tr><td>
+        <div class="ata-corpo">
+          <div class="ata-bloco-id">
+            <h1>ATA DA REUNIÃO - Abertura da Contratação para os ${objeto}.</h1>
+            <p class="centro"><strong>Empresa: ${empresa}</strong></p>
+            <p class="centro">CNPJ: <strong>${cnpj}</strong></p>
+            <p class="centro"><strong>AUTORIZAÇÃO DE FORNECIMENTO N° ${af}</strong></p>
+          </div>
+
+          <p>Às ${escapeHTML(a.horaReuniao)}h do dia ${dataReuniao} foi realizada reunião de abertura para os ${objeto}, contando com as seguintes participações:</p>
+
+          <table class="ata-participantes">
+            <thead>
+              <tr><th style="width:50%">FUNÇÕES</th><th>NOME</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Fiscal técnico(a) do contrato – ${fiscalCargo}</td>
+                <td>${fiscalNome}${obra.fiscal.matricula ? ` – ${escapeHTML(obra.fiscal.matricula)}` : ''}</td>
+              </tr>
+              ${temAux ? `
+              <tr>
+                <td>Auxiliar da fiscalização${a.auxiliarCargo ? ` – ${escapeHTML(a.auxiliarCargo)}` : ''}</td>
+                <td>${escapeHTML(a.auxiliarNome)}${a.auxiliarMatricula ? ` – ${escapeHTML(a.auxiliarMatricula)}` : ''}</td>
+              </tr>` : ''}
+              <tr>
+                <td>Representante – ${empresa}</td>
+                <td>${rep}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <p>Na reunião foram discutidas as seguintes questões de relevância a respeito da referida obra:</p>
+
+          <ul>
+            <li>Apresentação do(a) fiscal técnico(a) da obra e auxiliares técnicos da fiscalização;</li>
+            <li>Esclarecimento dos canais de comunicação com destaque para o registro de que nenhuma alteração na especificação ou quantidade dos serviços deve ser realizada sem prévio conhecimento e consentimento da fiscalização;</li>
+            <li>Esclarecimento que as atividades só podem ser iniciadas após emissão da Anotação de Responsabilidade Técnica (ART) definitiva;</li>
+            <li>Verificação de todos os itens da planilha contratual e possíveis divergências com a situação in loco deve acontecer no início do prazo contratual;</li>
+            <li>Empresa deve se dirigir à Prefeitura local para obter informações atualizadas sobre a emissão da nota fiscal, como a necessidade de RANFS, ISS retido, base de cálculo e dedução aplicável;</li>
+            <li>Caso a empresa opte por aplicar deduções na base de cálculo do ISS, poderá ser necessário apresentar as notas fiscais dos materiais para comprovação. Se a Prefeitura não aceitar a dedução e solicitar a correção da nota, o Banco pedirá o cancelamento e a emissão de uma nova nota, sem dedução ou com valores devidamente comprovados;</li>
+            <li>Cumpre ressaltar que, para os serviços de pintura, o termo “similar” deve ser entendido como referência a marcas de tinta de primeira linha ou de qualidade equivalente ou superior. Caso não haja disponibilidade do material compatível com o especificado, a contratada deverá submeter previamente à apreciação e aprovação da fiscalização, por meio do fiscal responsável, somente em caso positivo, efetivar a compra e aplicação do material;</li>
+            <li>O executor da obra firmou o compromisso de enviar os dados dos colaboradores (Nome, RG e CPF), que executarão a intervenção na unidade e os vínculos empregatícios;</li>
+            <li>Foi realizada uma vistoria técnica pelo contratado à Agência;</li>
+            <li>Esclarecimentos referentes aos prazos contratuais, sendo enfatizada a data limite para emissão do documento de responsabilidade técnica, e que o prazo de execução da obra caso não seja cumprido sofrerá sanções contratuais, e o pagamento ocorrerá mediante medições quinzenais (conforme ${af});</li>
+            <li>O fornecedor deverá encaminhar as Notas Fiscais dos materiais em conformidade com as especificações da planilha contratual, assim como evidenciá-los no local da obra;</li>
+            <li>Esclarecimento sobre o uso obrigatório de fardamento e identificação dos funcionários da empresa que executarão os serviços da AF em questão;</li>
+            <li>Esclarecimento sobre a obrigação do uso de EPI’s (Equipamentos de Proteção Individual) assim como a obrigação de execução da obra com a devida segurança de acordo com as atividades desenvolvidas, conforme disciplinado nos normativos de segurança vigentes;</li>
+            <li><strong>As evidências deverão ser enviadas diariamente ao longo da obra, com fotos/vídeos do antes, durante execução e após de cada item contratual. As fotos/vídeos devem conter geolocalização, data e horário e o seu envio diário será no grupo de acompanhamento da obra (WhatsApp);</strong></li>
+            <li>Justificativa da importância da solicitação de qualquer tipo de aditivo (prazo e/ou valor), no prazo de 10 (dez) dias a contar do início da obra, tendo em vista a necessidade de tramitação do processo internamente;</li>
+            <li>Esclarecimento sobre a proibição de execução de quaisquer serviços não previstos na planilha contratual sem validação expressa do Banco através de um processo de aditivo;</li>
+            <li>Esclarecimento sobre a execução da obra em concordância com a planilha contratada e projetos disponibilizados. Em caso de solicitação de modificações por parte de funcionários e/ou necessidade de qualquer tipo de ajuste, o(a) fiscal da obra deverá ser comunicado(a) de forma antecipada para se manifestar sobre a solicitação.</li>
+          </ul>
+
+          <p>Após manifestação das partes restaram os seguintes compromissos com seus respectivos responsáveis:</p>
+          <ul>
+            <li>Obra prevista para iniciar dia <strong>${inicio}</strong>;</li>
+            <li>Execução dos serviços ${escapeHTML(a.horarioExecucao)}.</li>
+          </ul>
+
+          <p><strong>Contatos para assuntos relacionados à execução:</strong></p>
+          <p class="contatos">
+            ${proxLetra()}) E-mail: ${campo(a.emailContato, 'E-MAIL')};<br>
+            ${proxLetra()}) Fiscal do Contrato: ${obra.fiscal.contato ? `${escapeHTML(obra.fiscal.contato)} – ` : ''}${fiscalNome}${temAux ? ';' : '.'}
+            ${temAux ? `<br>${proxLetra()}) Suporte Técnico: ${a.auxiliarContato ? `${escapeHTML(a.auxiliarContato)} – ` : ''}${escapeHTML(a.auxiliarNome)}.` : ''}
+          </p>
+
+          <p>Não tendo nada mais a registrar, a reunião foi encerrada, sendo elaborada a presente ata que segue assinada pelas partes, que leram o documento e concordaram com todos os termos.</p>
+
+          <div class="ata-assinaturas">
+            <div class="ata-assinatura">
+              <div class="linha"><strong>${fiscalNome}</strong><br>Fiscal do Contrato – ${fiscalCargo}</div>
+            </div>
+            ${temAux ? `
+            <div class="ata-assinatura">
+              <div class="linha"><strong>${escapeHTML(a.auxiliarNome)}</strong>${a.auxiliarCargo ? `<br>${escapeHTML(a.auxiliarCargo)}` : ''}</div>
+            </div>` : ''}
+            <div class="ata-assinatura">
+              <div class="linha"><strong>${empresa}</strong><br>${rep}</div>
+            </div>
+          </div>
+        </div>
+      </td></tr>
+    </tbody>
+  </table>`;
+}
+
+function abrirPreviewAta(uid) {
+  const o = obraPorUid(uid);
+  if (!o) return;
+  $('previewConteudo').innerHTML = gerarHTMLAta(o);
+  $('previewConteudo').dataset.uid = o.uid;
+  $('modalPreviewTitulo').textContent = `Ata ${numeroAta(o)}`;
+  abrirModal('modalPreview', 'btnImprimirAta');
+}
+
+async function imprimirAta(uid) {
+  const o = obraPorUid(uid);
+  if (!o) return;
+  const root = $('printRoot');
+  root.innerHTML = gerarHTMLAta(o);
+
+  // Garante que a imagem do cabeçalho carregou antes de abrir a impressão
+  const img = root.querySelector('img');
+  if (img && !img.complete) {
+    await new Promise((res) => { img.onload = res; img.onerror = res; setTimeout(res, 3000); });
+  }
+
+  const tituloOriginal = document.title;
+  const local = [o.cidade, o.estado].filter(Boolean).join('-');
+  document.title = `ATA DE ABERTURA DE OBRA - ${local} - ${o.af}`.replace(/[\\/:*?"<>|]/g, '_');
+  document.body.classList.add('imprimindo-ata');
+
+  const limpar = () => {
+    document.body.classList.remove('imprimindo-ata');
+    document.title = tituloOriginal;
+    root.innerHTML = '';
+    window.removeEventListener('afterprint', limpar);
+  };
+  window.addEventListener('afterprint', limpar);
+  window.print();
+}
+
+/* =========================================================
+   Backup / Restauração
+   ========================================================= */
+function exportarBackup() {
+  const blob = new Blob([JSON.stringify(obras, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `backup-caderno-de-obras-${hojeISO()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('Backup baixado ⬇️');
+}
+
+function importarBackup(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const dados = JSON.parse(ev.target.result);
+      if (!Array.isArray(dados)) throw new Error('formato');
+      const normalizados = dados.map(normalizarObra);
+      if (!confirm(`Restaurar ${plural(normalizados.length, 'obra', 'obras')} do backup?\nOs dados atuais deste navegador serão substituídos.`)) return;
+      obras = normalizados;
+      expandidos.clear();
+      salvarERenderizar();
+      toast('Backup restaurado ✅');
+    } catch {
+      alert('Arquivo de backup inválido ou corrompido.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+/* =========================================================
+   Abas
+   ========================================================= */
+function mostrarAba(nome) {
+  const aba = nome === 'atas' ? 'atas' : 'obras';
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.setAttribute('aria-selected', String(t.dataset.tab === aba));
+  });
+  $('tabObras').hidden = aba !== 'obras';
+  $('tabAtas').hidden = aba !== 'atas';
+  if (location.hash !== `#${aba}`) history.replaceState(null, '', `#${aba}`);
+}
+
+/* =========================================================
+   Eventos
+   ========================================================= */
+function configurarEventos() {
+  // Abas
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => mostrarAba(t.dataset.tab)));
+  window.addEventListener('hashchange', () => mostrarAba(location.hash.slice(1)));
+
+  // Filtros de obras
+  $('filtroBusca').addEventListener('input', renderizarObras);
+  $('filtroStatus').addEventListener('change', renderizarObras);
+  $('filtroEstado').addEventListener('change', () => { atualizarOpcoesLocalidade(); renderizarObras(); });
+  $('filtroCidade').addEventListener('change', renderizarObras);
+  $('filtroAtraso').addEventListener('change', renderizarObras);
+  $('btnLimparFiltros').addEventListener('click', () => {
+    ['filtroBusca', 'filtroStatus', 'filtroEstado', 'filtroCidade', 'filtroAtraso'].forEach((id) => { $(id).value = ''; });
+    atualizarOpcoesLocalidade();
+    renderizarObras();
+  });
+
+  // Gráfico: clique filtra; hover mostra tooltip
+  const chart = $('statusChart');
+  const tip = $('chartTooltip');
+  chart.addEventListener('click', (e) => {
+    const row = e.target.closest('.chart-row');
+    if (!row) return;
+    const f = $('filtroStatus');
+    f.value = f.value === row.dataset.status ? '' : row.dataset.status;
+    renderizarObras();
+    $('obrasMeta').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  chart.addEventListener('pointermove', (e) => {
+    const row = e.target.closest('.chart-row');
+    if (!row || e.pointerType !== 'mouse') { tip.hidden = true; return; }
+    tip.textContent = row.dataset.tip;
+    tip.hidden = false;
+    const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = `${x}px`;
+    tip.style.top = `${e.clientY + 16}px`;
+  });
+  chart.addEventListener('pointerleave', () => { tip.hidden = true; });
+
+  // Cards: expandir/recolher e ações (delegação)
+  const grid = $('obrasGrid');
+  grid.addEventListener('click', (e) => {
+    const card = e.target.closest('.obra-card');
+    if (!card) return;
+    const uid = card.dataset.uid;
+    const acao = e.target.closest('[data-action]');
+
+    if (acao) {
+      e.stopPropagation();
+      executarAcao(acao.dataset.action, uid, acao);
+      return;
+    }
+    if (e.target.closest('.card-summary')) alternarCard(card);
+  });
+  grid.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('card-summary')) {
+      e.preventDefault();
+      alternarCard(e.target.closest('.obra-card'));
+    }
+  });
+
+  // Aba de atas
+  $('atasLista').addEventListener('click', (e) => {
+    const acao = e.target.closest('[data-action]');
+    const row = e.target.closest('.ata-row');
+    if (acao && row) executarAcao(acao.dataset.action, row.dataset.uid, acao);
+  });
+  $('ataResumo').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-preset]');
+    if (!btn) return;
+    const p = PRESETS_ATA.find((x) => x.chave === btn.dataset.preset);
+    $('ataFiltroFase').value = p.filtros.fase || '';
+    $('ataFiltroMinha').value = p.filtros.minha || '';
+    $('ataFiltroFornecedor').value = p.filtros.fornecedor || '';
+    $('ataFiltroFiscal').value = p.filtros.fiscal || '';
+    $('ataFiltroNumero').value = p.filtros.numero || '';
+    renderizarAtas();
+  });
+  ['ataFiltroFase', 'ataFiltroMinha', 'ataFiltroFornecedor', 'ataFiltroFiscal', 'ataFiltroNumero']
+    .forEach((id) => $(id).addEventListener('change', renderizarAtas));
+  $('ataFiltroBusca').addEventListener('input', renderizarAtas);
+  $('btnLimparFiltrosAta').addEventListener('click', () => {
+    ['ataFiltroBusca', 'ataFiltroFase', 'ataFiltroMinha', 'ataFiltroFornecedor', 'ataFiltroFiscal', 'ataFiltroNumero']
+      .forEach((id) => { $(id).value = ''; });
+    renderizarAtas();
+  });
+
+  // Topo
+  $('btnNovaObra').addEventListener('click', abrirNovaObra);
+  $('btnExportar').addEventListener('click', exportarBackup);
+  $('inputImportar').addEventListener('change', importarBackup);
+  $('lblImportar').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('inputImportar').click(); }
+  });
+
+  // Modais: botões de fechar, ESC e clique fora (só na pré-visualização)
+  document.querySelectorAll('[data-fechar]').forEach((b) => {
+    b.addEventListener('click', () => fecharModal(b.dataset.fechar));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const topo = modalAbertoNoTopo();
+      if (topo) fecharModal(topo.id);
+    }
+  });
+  $('modalPreview').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) fecharModal('modalPreview');
+  });
+
+  // Formulário da obra
+  $('formObra').addEventListener('submit', salvarObra);
+  $('teveAditivo').addEventListener('change', atualizarCamposAditivo);
+  $('tipoAditivo').addEventListener('change', atualizarCamposAditivo);
+  ['prazoInicial', 'prazoFinal', 'realInicial', 'realFinal', 'valorObra'].forEach((id) => {
+    $(id).addEventListener('input', () => $(id).setCustomValidity(''));
+  });
+  aplicarMascaraMoeda($('valorObra'));
+  aplicarMascaraMoeda($('aditivoValor'));
+
+  // Formulário da ata
+  $('formAta').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!$('formAta').reportValidity()) return;
+    if (salvarAtaDoFormulario()) {
+      fecharModal('modalAta');
+      toast('Ata salva ✅');
+    }
+  });
+  $('btnVisualizarAta').addEventListener('click', () => {
+    if (!$('formAta').reportValidity()) return;
+    const o = salvarAtaDoFormulario(); // salva antes de visualizar
+    if (o) abrirPreviewAta(o.uid);
+  });
+
+  // Pré-visualização → impressão
+  $('btnImprimirAta').addEventListener('click', () => imprimirAta($('previewConteudo').dataset.uid));
+}
+
+function alternarCard(card) {
+  if (!card) return;
+  const uid = card.dataset.uid;
+  const abrir = !expandidos.has(uid);
+  if (abrir) expandidos.add(uid); else expandidos.delete(uid);
+  card.classList.toggle('expandido', abrir);
+  card.querySelector('.card-summary').setAttribute('aria-expanded', String(abrir));
+  card.querySelector('.card-details').hidden = !abrir;
+}
+
+function executarAcao(acao, uid, el) {
+  switch (acao) {
+    case 'ata': abrirModalAta(uid); break;
+    case 'preview': abrirPreviewAta(uid); break;
+    case 'editar': abrirEdicaoObra(uid); break;
+    case 'excluir': excluirObra(uid); break;
+    case 'copiar': copiarTexto(el.dataset.valor); break;
+    default: break;
+  }
+}
+
+async function copiarTexto(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  toast('Caminho copiado 📋');
+}
+
+/* =========================================================
+   Inicialização
+   ========================================================= */
+document.addEventListener('DOMContentLoaded', () => {
+  if (!$('obrasGrid') || !$('modalAta') || !$('statusChart')) {
+    alert('Arquivos incompletos: confira se index.html, style.css e script.js estão atualizados e recarregue a página.');
+    return;
+  }
+  configurarEventos();
+  obras = carregarObras();
+  atualizarOpcoesLocalidade();
+  renderizarTudo();
+  mostrarAba(location.hash.slice(1));
+});
