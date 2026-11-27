@@ -1258,9 +1258,12 @@ textarea:focus {
   print-color-adjust: exact;
 }
 
-.ata-corpo ul {
-  margin: 6px 0 12px 20px;
+.ata-corpo ol {
+  margin: 6px 0 12px 24px;
+  padding-left: 4px;
 }
+
+.ata-corpo ol > li::marker { font-weight: 400; }
 
 .ata-corpo li {
   text-align: justify;

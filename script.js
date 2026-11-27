@@ -1071,7 +1071,7 @@ function gerarHTMLAta(obra) {
           <div class="ata-bloco-id">
             <h1>ATA DA REUNIÃO - Abertura da Contratação para os ${objeto}.</h1>
             <p class="centro"><strong>Empresa: ${empresa}</strong></p>
-            <p class="centro">CNPJ: <strong>${cnpj}</strong></p>
+            <p class="centro"><strong>CNPJ:</strong> <strong>${cnpj}</strong></p>
             <p class="centro"><strong>AUTORIZAÇÃO DE FORNECIMENTO N° ${af}</strong></p>
           </div>
 
@@ -1100,7 +1100,7 @@ function gerarHTMLAta(obra) {
 
           <p>Na reunião foram discutidas as seguintes questões de relevância a respeito da referida obra:</p>
 
-          <ul>
+          <ol>
             <li>Apresentação do(a) fiscal técnico(a) da obra e auxiliares técnicos da fiscalização;</li>
             <li>Esclarecimento dos canais de comunicação com destaque para o registro de que nenhuma alteração na especificação ou quantidade dos serviços deve ser realizada sem prévio conhecimento e consentimento da fiscalização;</li>
             <li>Esclarecimento que as atividades só podem ser iniciadas após emissão da Anotação de Responsabilidade Técnica (ART) definitiva;</li>
@@ -1114,17 +1114,17 @@ function gerarHTMLAta(obra) {
             <li>O fornecedor deverá encaminhar as Notas Fiscais dos materiais em conformidade com as especificações da planilha contratual, assim como evidenciá-los no local da obra;</li>
             <li>Esclarecimento sobre o uso obrigatório de fardamento e identificação dos funcionários da empresa que executarão os serviços da AF em questão;</li>
             <li>Esclarecimento sobre a obrigação do uso de EPI’s (Equipamentos de Proteção Individual) assim como a obrigação de execução da obra com a devida segurança de acordo com as atividades desenvolvidas, conforme disciplinado nos normativos de segurança vigentes;</li>
-            <li><strong>As evidências deverão ser enviadas diariamente ao longo da obra, com fotos/vídeos do antes, durante execução e após de cada item contratual. As fotos/vídeos devem conter geolocalização, data e horário e o seu envio diário será no grupo de acompanhamento da obra (WhatsApp);</strong></li>
+            <li>As evidências deverão ser enviadas diariamente ao longo da obra, com fotos/vídeos do antes, durante execução e após de cada item contratual. As fotos/vídeos devem conter geolocalização, data e horário e o seu envio diário será no grupo de acompanhamento da obra (WhatsApp);</li>
             <li>Justificativa da importância da solicitação de qualquer tipo de aditivo (prazo e/ou valor), no prazo de 10 (dez) dias a contar do início da obra, tendo em vista a necessidade de tramitação do processo internamente;</li>
             <li>Esclarecimento sobre a proibição de execução de quaisquer serviços não previstos na planilha contratual sem validação expressa do Banco através de um processo de aditivo;</li>
             <li>Esclarecimento sobre a execução da obra em concordância com a planilha contratada e projetos disponibilizados. Em caso de solicitação de modificações por parte de funcionários e/ou necessidade de qualquer tipo de ajuste, o(a) fiscal da obra deverá ser comunicado(a) de forma antecipada para se manifestar sobre a solicitação.</li>
-          </ul>
+          </ol>
 
           <p>Após manifestação das partes restaram os seguintes compromissos com seus respectivos responsáveis:</p>
-          <ul>
+          <ol>
             <li>Obra prevista para iniciar dia <strong>${inicio}</strong>;</li>
             <li>Execução dos serviços ${escapeHTML(a.horarioExecucao)}.</li>
-          </ul>
+          </ol>
 
           <p><strong>Contatos para assuntos relacionados à execução:</strong></p>
           <p class="contatos">
