@@ -14,6 +14,13 @@ const CONFIG = {
   storageKeysAntigas: ['diario_obra_registros_v3'], // migra dados do "Diário de Obra"
   storageKeyFornecedores: 'caderno_obras_fornecedores_v1',
   storageKeyFiscais: 'caderno_obras_fiscais_v1',
+  sync: {
+    // Endereço do Worker no Cloudflare (sistemapaulo-api)
+    url: 'https://sistemapaulo-api.pedrosindeaux.workers.dev',
+    storageKey: 'caderno_obras_sync_v1',
+    intervaloMs: 60000,
+    esperaMs: 1500
+  },
   ata: {
     numeroProvisorio: 'XXX',
     unidade: '1717',
@@ -66,6 +73,7 @@ const DIAS_SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira',
    --------------------------------------------------------- */
 const DADOS_EXEMPLO = [
   {
+    uid: 'exemplo-obr-2026-001', // uid fixo: permite descartar o exemplo ao conectar na nuvem
     id: 'OBR-2026-001',
     af: 'AF 2026/419',
     status: 'andamento',
@@ -393,6 +401,7 @@ function carregarObras() {
 function gravarStorage(lista) {
   try {
     localStorage.setItem(CONFIG.storageKey, JSON.stringify(lista));
+    agendarSync();
     return true;
   } catch (e) {
     console.error('Erro ao salvar:', e);
@@ -488,6 +497,7 @@ const CAD_CFG = {
 function gravarCadastro(tipo) {
   try {
     localStorage.setItem(CAD_CFG[tipo].storageKey, JSON.stringify(cadastros[tipo]));
+    agendarSync();
     return true;
   } catch (e) {
     console.error('Erro ao salvar cadastro:', e);
@@ -1014,6 +1024,7 @@ function fecharModal(id) {
   m.setAttribute('aria-hidden', 'true');
   if (!document.querySelector('.modal-backdrop.open')) document.body.classList.remove('modal-aberto');
   if (ultimoFoco && document.contains(ultimoFoco)) ultimoFoco.focus();
+  if (renderPendente && podeRenderizarAgora()) renderizarAposSync();
 }
 
 function modalAbertoNoTopo() {
@@ -1760,6 +1771,349 @@ function configurarAutopreenchimento() {
 }
 
 /* =========================================================
+   Sincronização com a nuvem (Cloudflare Worker + D1)
+   ---------------------------------------------------------
+   • O localStorage continua sendo a fonte local (funciona offline).
+   • "snap" guarda a versão (atualizadoEm) de cada registro na última
+     sincronização: o que mudou desde então é enviado; o que sumiu
+     localmente vira exclusão. Na 1ª conexão o snap está vazio, então
+     TUDO o que já existe no navegador sobe para a nuvem (migração).
+   • Vence a versão com "atualizadoEm" mais recente.
+   ========================================================= */
+const SYNC_COLECOES = {
+  obra: { lista: () => obras, definir: (l) => { obras = l; }, normalizar: (d) => normalizarObra(d), gravar: () => gravarStorage(obras) },
+  fornecedor: { lista: () => cadastros.fornecedor, definir: (l) => { cadastros.fornecedor = l; }, normalizar: (d) => CAD_CFG.fornecedor.normalizar(d), gravar: () => gravarCadastro('fornecedor') },
+  fiscal: { lista: () => cadastros.fiscal, definir: (l) => { cadastros.fiscal = l; }, normalizar: (d) => CAD_CFG.fiscal.normalizar(d), gravar: () => gravarCadastro('fiscal') }
+};
+
+let syncEstado = { token: '', cursor: 0, snap: {}, ultimaSync: '' };
+let syncRodando = false;
+let syncDeNovo = false;
+let syncTimer = null;
+let aplicandoRemoto = false;
+let renderPendente = false;
+
+function carregarSyncEstado() {
+  try {
+    const s = JSON.parse(localStorage.getItem(CONFIG.sync.storageKey) || 'null');
+    if (s && typeof s === 'object') {
+      syncEstado = { token: s.token || '', cursor: Number(s.cursor) || 0, snap: s.snap || {}, ultimaSync: s.ultimaSync || '' };
+    }
+  } catch { /* estado corrompido: começa desconectado */ }
+}
+
+function gravarSyncEstado() {
+  try { localStorage.setItem(CONFIG.sync.storageKey, JSON.stringify(syncEstado)); } catch { /* sem espaço */ }
+}
+
+function syncConectado() {
+  return Boolean(syncEstado.token);
+}
+
+function horaCurta(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function definirStatusSync(estado, texto) {
+  const btn = $('btnSync');
+  if (!btn) return;
+  const padrao = {
+    off: 'Conectar nuvem',
+    sincronizando: 'Sincronizando…',
+    ok: `Sincronizado ${horaCurta(syncEstado.ultimaSync)}`.trim(),
+    pendente: 'Alterações pendentes',
+    offline: 'Sem internet',
+    erro: 'Erro na nuvem'
+  };
+  btn.dataset.estado = estado;
+  $('syncTexto').textContent = texto || padrao[estado] || '';
+  btn.title = estado === 'off' ? 'Conectar à nuvem para sincronizar' : `Nuvem: ${$('syncTexto').textContent}`;
+}
+
+async function chamarApi(rota, corpo, comToken = true) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (comToken) headers.Authorization = `Bearer ${syncEstado.token}`;
+  const resp = await fetch(CONFIG.sync.url + rota, {
+    method: corpo === undefined ? 'GET' : 'POST',
+    headers,
+    body: corpo === undefined ? undefined : JSON.stringify(corpo)
+  });
+  const dados = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const e = new Error(dados.erro || `Erro ${resp.status}`);
+    e.status = resp.status;
+    throw e;
+  }
+  return dados;
+}
+
+function chaveSync(colecao, id) {
+  return `${colecao}:${id}`;
+}
+
+function coletarMudancas() {
+  const mudancas = [];
+  const presentes = new Set();
+  Object.entries(SYNC_COLECOES).forEach(([colecao, c]) => {
+    c.lista().forEach((reg) => {
+      const k = chaveSync(colecao, reg.uid);
+      presentes.add(k);
+      if (syncEstado.snap[k] !== reg.atualizadoEm) {
+        mudancas.push({ colecao, id: reg.uid, atualizadoEm: reg.atualizadoEm, dados: reg });
+      }
+    });
+  });
+  const agora = new Date().toISOString();
+  Object.keys(syncEstado.snap).forEach((k) => {
+    if (presentes.has(k)) return;
+    const i = k.indexOf(':');
+    mudancas.push({ colecao: k.slice(0, i), id: k.slice(i + 1), atualizadoEm: agora, excluido: true });
+  });
+  return mudancas;
+}
+
+/** Aplica as mudanças vindas da nuvem. Retorna true se algo mudou localmente. */
+function aplicarMudancasRemotas(lista) {
+  let mudou = false;
+  const tocadas = new Set();
+  lista.forEach((m) => {
+    const c = SYNC_COLECOES[m.colecao];
+    if (!c) return;
+    const k = chaveSync(m.colecao, m.id);
+    const atual = c.lista();
+    const idx = atual.findIndex((r) => r.uid === m.id);
+    const local = idx >= 0 ? atual[idx] : null;
+    // Edição local mais nova que a da nuvem: mantém (será enviada na próxima rodada)
+    if (local && local.atualizadoEm > m.atualizadoEm) return;
+
+    if (m.excluido) {
+      if (local) {
+        atual.splice(idx, 1);
+        expandidos.delete(m.id);
+        mudou = true;
+        tocadas.add(m.colecao);
+      }
+      delete syncEstado.snap[k];
+      return;
+    }
+    const reg = c.normalizar(m.dados);
+    reg.atualizadoEm = m.atualizadoEm;
+    if (!local || JSON.stringify(local) !== JSON.stringify(reg)) {
+      if (local) atual[idx] = reg; else atual.push(reg);
+      mudou = true;
+      tocadas.add(m.colecao);
+    }
+    syncEstado.snap[k] = m.atualizadoEm;
+  });
+
+  if (tocadas.has('obra')) obras.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+  if (mudou) {
+    aplicandoRemoto = true;
+    try { tocadas.forEach((col) => SYNC_COLECOES[col].gravar()); } finally { aplicandoRemoto = false; }
+  }
+  return mudou;
+}
+
+function podeRenderizarAgora() {
+  const ativo = document.activeElement;
+  const digitandoObs = ativo && ativo.matches && ativo.matches('textarea[data-obs]');
+  return !digitandoObs && !document.querySelector('.modal-backdrop.open');
+}
+
+function renderizarAposSync() {
+  renderPendente = false;
+  atualizarOpcoesLocalidade();
+  renderizarTudo();
+}
+
+async function sincronizar({ silencioso = true } = {}) {
+  if (!syncConectado()) { definirStatusSync('off'); return false; }
+  if (syncRodando) { syncDeNovo = true; return false; }
+  if (!navigator.onLine) { definirStatusSync('offline'); return false; }
+
+  syncRodando = true;
+  clearTimeout(syncTimer);
+  definirStatusSync('sincronizando');
+  try {
+    const mudancas = coletarMudancas();
+    const resp = await chamarApi('/api/sync', { cursor: syncEstado.cursor, mudancas });
+
+    // O que foi enviado passa a ser a versão conhecida da nuvem
+    mudancas.forEach((m) => {
+      const k = chaveSync(m.colecao, m.id);
+      if (m.excluido) delete syncEstado.snap[k];
+      else syncEstado.snap[k] = m.atualizadoEm;
+    });
+
+    const mudou = aplicarMudancasRemotas(resp.mudancas || []);
+    syncEstado.cursor = Number(resp.cursor) || syncEstado.cursor;
+    syncEstado.ultimaSync = new Date().toISOString();
+    gravarSyncEstado();
+
+    if (mudou) {
+      if (podeRenderizarAgora()) renderizarAposSync(); else renderPendente = true;
+    }
+    definirStatusSync(coletarMudancas().length ? 'pendente' : 'ok');
+    if (!silencioso) toast('Sincronizado com a nuvem ☁️');
+    return true;
+  } catch (e) {
+    console.error('Sincronização:', e);
+    if (e.status === 401) {
+      syncEstado.token = '';
+      gravarSyncEstado();
+      definirStatusSync('off', 'Reconectar nuvem');
+      toast('☁️ A nuvem pediu a senha de novo.');
+    } else if (!navigator.onLine || e instanceof TypeError) {
+      definirStatusSync('offline');
+    } else {
+      definirStatusSync('erro');
+      if (!silencioso) toast(`⚠️ ${e.message}`);
+    }
+    return false;
+  } finally {
+    syncRodando = false;
+    if (syncDeNovo) { syncDeNovo = false; agendarSync(300); }
+  }
+}
+
+function agendarSync(espera = CONFIG.sync.esperaMs) {
+  if (aplicandoRemoto || !syncConectado()) return;
+  definirStatusSync('pendente');
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => sincronizar(), espera);
+}
+
+/* ---------- Modal de conexão ---------- */
+function soDadosDeExemplo() {
+  return obras.every((o) => String(o.uid).startsWith('exemplo-'));
+}
+
+async function abrirModalSync() {
+  const conectado = syncConectado();
+  $('formSyncLogin').hidden = conectado;
+  $('painelSyncConectado').hidden = !conectado;
+  $('syncErro').textContent = '';
+
+  if (conectado) {
+    $('syncResumo').innerHTML = `
+      <p><strong>Conectado.</strong> ${syncEstado.ultimaSync ? `Última sincronização às ${horaCurta(syncEstado.ultimaSync)}.` : ''}</p>
+      <p class="hint-text">Na nuvem: ${plural(obras.length, 'obra', 'obras')}, ${plural(cadastros.fornecedor.length, 'fornecedor', 'fornecedores')} e ${plural(cadastros.fiscal.length, 'fiscal', 'fiscais')}.
+      As alterações sobem sozinhas alguns segundos depois de salvas.</p>`;
+    abrirModal('modalSync', 'btnSyncAgora');
+    return;
+  }
+
+  $('formSyncLogin').reset();
+  $('grupoSyncSenha2').hidden = true;
+  $('syncLegend').textContent = 'Entrar';
+  $('syncSenhaLabel').textContent = 'Senha da nuvem';
+  $('btnSyncEntrar').textContent = 'Conectar';
+  abrirModal('modalSync', 'syncSenha');
+
+  try {
+    const st = await chamarApi('/api/status', undefined, false);
+    if (!st.configurado) {
+      $('syncLegend').textContent = 'Primeiro acesso — crie a senha';
+      $('syncSenhaLabel').textContent = 'Nova senha (mín. 6 caracteres)';
+      $('grupoSyncSenha2').hidden = false;
+      $('syncSenha').autocomplete = 'new-password';
+      $('btnSyncEntrar').textContent = 'Criar senha e conectar';
+      $('syncIntro').textContent = 'Primeiro acesso: crie a senha da nuvem. Os dados que já estão neste navegador serão enviados automaticamente.';
+    }
+  } catch {
+    $('syncErro').textContent = 'Não foi possível falar com a nuvem agora. Confira a internet.';
+  }
+}
+
+async function conectarSync(e) {
+  e.preventDefault();
+  const senha = $('syncSenha').value;
+  const criando = !$('grupoSyncSenha2').hidden;
+  $('syncErro').textContent = '';
+  if (senha.length < 6) { $('syncErro').textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
+  if (criando && senha !== $('syncSenha2').value) { $('syncErro').textContent = 'As senhas não conferem.'; return; }
+
+  const btn = $('btnSyncEntrar');
+  btn.disabled = true;
+  try {
+    const r = await chamarApi('/api/login', { senha }, false);
+    // Aparelho novo, só com o exemplo, e a nuvem já tem dados: descarta o exemplo
+    if (r.total > 0 && soDadosDeExemplo()) {
+      obras = [];
+      cadastros.fornecedor = [];
+      cadastros.fiscal = [];
+      expandidos.clear();
+      aplicandoRemoto = true;
+      try { gravarStorage(obras); gravarCadastro('fornecedor'); gravarCadastro('fiscal'); } finally { aplicandoRemoto = false; }
+    }
+    syncEstado = { token: r.token, cursor: 0, snap: {}, ultimaSync: '' };
+    gravarSyncEstado();
+    fecharModal('modalSync');
+    toast('Conectado ☁️ — enviando e recebendo dados…');
+    const ok = await sincronizar({ silencioso: false });
+    if (ok) renderizarAposSync();
+  } catch (err) {
+    $('syncErro').textContent = err.status ? err.message : 'Sem conexão com a nuvem. Tente de novo.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function desconectarSync() {
+  if (!confirm('Desconectar este aparelho da nuvem?\nOs dados continuam salvos neste navegador e na nuvem.')) return;
+  syncEstado = { token: '', cursor: 0, snap: {}, ultimaSync: '' };
+  gravarSyncEstado();
+  definirStatusSync('off');
+  fecharModal('modalSync');
+  toast('Aparelho desconectado da nuvem');
+}
+
+async function trocarSenhaSync(e) {
+  e.preventDefault();
+  const form = $('formSyncSenha');
+  if (!form.reportValidity()) return;
+  try {
+    const r = await chamarApi('/api/senha', { senhaAtual: $('syncSenhaAtual').value, novaSenha: $('syncSenhaNova').value });
+    syncEstado.token = r.token;
+    gravarSyncEstado();
+    form.reset();
+    toast('Senha da nuvem alterada ✅');
+  } catch (err) {
+    toast(`⚠️ ${err.message}`);
+  }
+}
+
+function configurarSync() {
+  carregarSyncEstado();
+  definirStatusSync(syncConectado() ? 'pendente' : 'off');
+  $('btnSync').addEventListener('click', abrirModalSync);
+  $('formSyncLogin').addEventListener('submit', conectarSync);
+  $('formSyncSenha').addEventListener('submit', trocarSenhaSync);
+  $('btnSyncSair').addEventListener('click', desconectarSync);
+  $('btnSyncAgora').addEventListener('click', async () => {
+    await sincronizar({ silencioso: false });
+    abrirModalSync();
+  });
+  $('obrasGrid').addEventListener('focusout', (e) => {
+    if (e.target.matches('textarea[data-obs]') && renderPendente) setTimeout(() => {
+      if (renderPendente && podeRenderizarAgora()) renderizarAposSync();
+    }, 0);
+  });
+  window.addEventListener('online', () => sincronizar());
+  window.addEventListener('offline', () => syncConectado() && definirStatusSync('offline'));
+  window.addEventListener('focus', () => sincronizar());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') sincronizar();
+  });
+  setInterval(() => {
+    if (document.visibilityState === 'visible') sincronizar();
+  }, CONFIG.sync.intervaloMs);
+  if (syncConectado()) sincronizar();
+}
+
+/* =========================================================
    Backup / Restauração
    ========================================================= */
 function exportarBackup() {
@@ -1802,12 +2156,16 @@ function importarBackup(e) {
         ? `, ${plural(temForn ? dados.fornecedores.length : 0, 'fornecedor', 'fornecedores')} e ${plural(temFisc ? dados.fiscais.length : 0, 'fiscal', 'fiscais')}`
         : '';
       if (!confirm(`Restaurar ${plural(normalizados.length, 'obra', 'obras')}${extra} do backup?\nOs dados atuais deste navegador serão substituídos.`)) return;
+      // A restauração é a versão mais nova de tudo (vence a nuvem na sincronização)
+      const agora = new Date().toISOString();
+      normalizados.forEach((o) => { o.atualizadoEm = agora; });
       obras = normalizados;
       if (temForn) cadastros.fornecedor = dados.fornecedores.map(CAD_CFG.fornecedor.normalizar);
       if (temFisc) cadastros.fiscal = dados.fiscais.map(CAD_CFG.fiscal.normalizar);
       // Backup antigo (sem cadastros): completa os cadastros a partir das obras restauradas
       Object.keys(CAD_CFG).forEach((tipo) => {
         sincronizarCadastroComObras(tipo);
+        cadastros[tipo].forEach((c) => { c.atualizadoEm = agora; });
         gravarCadastro(tipo);
       });
       expandidos.clear();
@@ -2089,4 +2447,5 @@ document.addEventListener('DOMContentLoaded', () => {
   atualizarOpcoesLocalidade();
   renderizarTudo();
   mostrarAba(location.hash.slice(1));
+  configurarSync();
 });

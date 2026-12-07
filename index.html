@@ -20,6 +20,9 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button type="button" class="btn btn-secondary sync-btn" id="btnSync" data-estado="off" title="Sincronização com a nuvem">
+          <span class="sync-dot" aria-hidden="true"></span><span id="syncTexto">Conectar nuvem</span>
+        </button>
         <button type="button" class="btn btn-secondary" id="btnExportar" title="Baixar backup em JSON">⬇️ Backup</button>
         <label class="btn btn-secondary" title="Restaurar backup JSON" tabindex="0" id="lblImportar">
           ⬆️ Restaurar
@@ -712,6 +715,63 @@
           <button type="submit" class="btn btn-primary">Salvar Fiscal</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: NUVEM / SINCRONIZAÇÃO ===================== -->
+  <div class="modal-backdrop" id="modalSync" aria-hidden="true">
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="modalSyncTitulo">
+      <div class="modal-header">
+        <h2 id="modalSyncTitulo">☁️ Sincronização na nuvem</h2>
+        <button type="button" class="btn-close" data-fechar="modalSync" aria-label="Fechar">&times;</button>
+      </div>
+
+      <!-- Desconectado -->
+      <form id="formSyncLogin" class="modal-body" novalidate>
+        <p class="hint-text" id="syncIntro">Os dados continuam salvos neste navegador e também passam a ficar guardados na nuvem, sincronizando entre computador e celular.</p>
+        <fieldset class="form-section">
+          <legend id="syncLegend">Entrar</legend>
+          <div class="field">
+            <label for="syncSenha" id="syncSenhaLabel">Senha</label>
+            <input type="password" id="syncSenha" autocomplete="current-password" minlength="6" required />
+          </div>
+          <div class="field" id="grupoSyncSenha2" hidden>
+            <label for="syncSenha2">Repita a senha</label>
+            <input type="password" id="syncSenha2" autocomplete="new-password" minlength="6" />
+          </div>
+          <p class="sync-erro" id="syncErro" role="alert"></p>
+        </fieldset>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-fechar="modalSync">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSyncEntrar">Conectar</button>
+        </div>
+      </form>
+
+      <!-- Conectado -->
+      <div class="modal-body" id="painelSyncConectado" hidden>
+        <div class="sync-resumo" id="syncResumo"></div>
+        <details class="sync-trocar">
+          <summary>Trocar a senha da nuvem</summary>
+          <form id="formSyncSenha" novalidate>
+            <div class="grid-2">
+              <div class="field">
+                <label for="syncSenhaAtual">Senha atual</label>
+                <input type="password" id="syncSenhaAtual" autocomplete="current-password" required />
+              </div>
+              <div class="field">
+                <label for="syncSenhaNova">Nova senha</label>
+                <input type="password" id="syncSenhaNova" autocomplete="new-password" minlength="6" required />
+              </div>
+            </div>
+            <p class="hint-text">Os outros aparelhos vão pedir a senha nova.</p>
+            <button type="submit" class="btn btn-ghost btn-sm">Salvar nova senha</button>
+          </form>
+        </details>
+        <div class="modal-footer modal-footer-between">
+          <button type="button" class="btn btn-danger" id="btnSyncSair">Desconectar este aparelho</button>
+          <button type="button" class="btn btn-primary" id="btnSyncAgora">↻ Sincronizar agora</button>
+        </div>
+      </div>
     </div>
   </div>
 
