@@ -1318,6 +1318,289 @@ textarea:focus {
 /* =========================================================
    Responsividade
    ========================================================= */
+/* =========================================================
+   Novos componentes: e-mails, ART, observações, cadastros
+   ========================================================= */
+.tab-count-neutro {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-on-dark);
+}
+
+.field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #34404b;
+}
+
+.check-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: #34404b;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.check-inline input { width: 18px; height: 18px; accent-color: var(--petroleo); }
+
+.ata-inicio-info { margin-top: -4px; }
+.ata-inicio-info:empty { display: none; }
+
+/* Lista de e-mails com botão "+" */
+.email-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.email-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.email-row input { flex: 1 1 auto; min-width: 0; }
+
+.btn-icon {
+  flex: 0 0 auto;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1;
+  justify-content: center;
+}
+
+.btn-icon-remove { color: var(--red); }
+
+.card-email {
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+/* Card: ART + observações */
+.card-extra {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  margin: 4px 0 12px;
+}
+
+.art-box,
+.obs-box {
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.art-box { border-left: 4px solid var(--border-strong); }
+.art-box.art-art_cobrada { border-left-color: var(--st-planejamento); }
+.art-box.art-rascunho_encaminhado,
+.art-box.art-rascunho_correcao,
+.art-box.art-rascunho_definitivo { border-left-color: var(--st-andamento); }
+.art-box.art-art_definida { border-left-color: var(--st-finalizado); }
+
+.art-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.art-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--petroleo-soft);
+  color: var(--petroleo);
+  border: 1px solid #b9dbe3;
+}
+
+.art-pill.vazio { background: #fff; color: var(--text-muted); border-color: var(--border); }
+.art-box.art-art_definida .art-pill { background: var(--green-soft); color: var(--green); border-color: #bfe3cb; }
+
+.art-data { font-size: 0.78rem; color: var(--text-muted); }
+
+.art-nota {
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  max-height: 4.5em;
+  overflow: hidden;
+}
+
+.art-box .btn { align-self: flex-start; }
+
+.obs-box textarea { min-height: 70px; background: #fff; }
+.obs-status { font-size: 0.75rem; color: var(--text-muted); min-height: 1em; }
+
+.obra-card.destaque { box-shadow: 0 0 0 3px var(--amber); transition: box-shadow 0.3s; }
+
+/* Modal ART */
+.modal-card-sm { max-width: 640px; }
+
+.art-historico {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.art-historico li {
+  position: relative;
+  padding: 6px 10px 6px 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.art-historico li::before {
+  content: '○';
+  position: absolute;
+  left: 10px;
+  top: 6px;
+}
+
+.art-historico li.feita { color: var(--text-main); background: var(--green-soft); border-color: #bfe3cb; }
+.art-historico li.feita::before { content: '✓'; color: var(--green); font-weight: 700; }
+.art-historico li.atual { color: var(--text-main); background: var(--amber-soft); border-color: #f1d58a; }
+.art-historico li.atual::before { content: '●'; color: var(--amber-ink); }
+.art-hist-nota { font-size: 0.8rem; margin-top: 2px; white-space: pre-wrap; color: var(--text-main); }
+
+/* Atas: tag de "enviado" e observação */
+.ata-tag.enviado { border-color: #b4dbec; background: #e2f1f8; }
+
+.ata-obs {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ata-observacoes { white-space: normal; }
+
+/* Abas de cadastro */
+.cad-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.cad-head .section-title { margin: 0; }
+
+.cad-head-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.filters-box-cad { grid-template-columns: minmax(220px, 3fr) minmax(150px, 1fr); }
+
+.cad-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+
+.cad-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cad-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cad-card-head h3 {
+  font-size: 1rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cad-count {
+  flex: 0 0 auto;
+  background: var(--petroleo-soft);
+  color: var(--petroleo);
+  border: 1px solid #b9dbe3;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.cad-count strong { font-size: 0.95rem; }
+.cad-count.zero { background: var(--bg-soft); color: var(--text-muted); border-color: var(--border); }
+
+.cad-info { font-size: 0.85rem; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cad-sub { color: var(--text-muted); font-size: 0.8rem; }
+
+.cad-obras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.cad-obra-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 1px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  color: var(--text-main);
+  cursor: pointer;
+  max-width: 100%;
+}
+
+.cad-obra-chip:hover { background: var(--bg-soft); border-color: var(--border-strong); }
+.cad-obra-chip small { color: var(--text-muted); font-size: 0.7rem; }
+.cad-obra-chip.st-planejamento { border-left-color: var(--st-planejamento); }
+.cad-obra-chip.st-andamento { border-left-color: var(--st-andamento); }
+.cad-obra-chip.st-pausado { border-left-color: var(--st-pausado); }
+.cad-obra-chip.st-finalizado { border-left-color: var(--st-finalizado); }
+
+.cad-sem-obras { font-size: 0.8rem; color: var(--text-muted); font-style: italic; }
+
+.cad-acoes { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 760px) {
+  .card-extra { grid-template-columns: 1fr; }
+  .cad-lista { grid-template-columns: 1fr; }
+  .filters-box-cad { grid-template-columns: 1fr; }
+  .cad-head-acoes { width: 100%; }
+  .cad-head-acoes .btn { flex: 1 1 auto; }
+}
+
 @media (max-width: 1100px) {
   .dashboard { grid-template-columns: 1fr; }
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
