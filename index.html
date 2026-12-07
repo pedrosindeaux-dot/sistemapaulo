@@ -35,6 +35,12 @@
         <button type="button" class="tab" role="tab" id="tabBtnAtas" aria-controls="tabAtas" aria-selected="false" data-tab="atas">
           📄 Gerenciamento de Atas <span class="tab-count" id="tabAtasPendentes" title="Atas ainda não assinadas pelo fiscal">0</span>
         </button>
+        <button type="button" class="tab" role="tab" id="tabBtnFornecedores" aria-controls="tabFornecedores" aria-selected="false" data-tab="fornecedores">
+          🏢 Fornecedores <span class="tab-count tab-count-neutro" id="tabFornecedoresQtd">0</span>
+        </button>
+        <button type="button" class="tab" role="tab" id="tabBtnFiscais" aria-controls="tabFiscais" aria-selected="false" data-tab="fiscais">
+          👷 Fiscal <span class="tab-count tab-count-neutro" id="tabFiscaisQtd">0</span>
+        </button>
       </div>
     </nav>
   </header>
@@ -141,16 +147,18 @@
           <label for="ataFiltroMinha">Minha Assinatura</label>
           <select id="ataFiltroMinha">
             <option value="">Todas</option>
-            <option value="sim">Sim</option>
-            <option value="nao">Não</option>
+            <option value="sim">Assinado</option>
+            <option value="nao">Não Assinado</option>
           </select>
         </div>
         <div class="filter-group">
           <label for="ataFiltroFornecedor">Assin. Fornecedor</label>
           <select id="ataFiltroFornecedor">
             <option value="">Todas</option>
-            <option value="sim">Sim</option>
-            <option value="nao">Não</option>
+            <option value="pendente">Pendente (não assinado)</option>
+            <option value="nao">Não enviado</option>
+            <option value="enviado">Enviado para fornecedor</option>
+            <option value="sim">Assinado</option>
           </select>
         </div>
         <div class="filter-group">
@@ -178,6 +186,58 @@
 
       <p class="list-meta" id="atasMeta"></p>
       <div class="atas-lista" id="atasLista"></div>
+    </section>
+
+    <!-- ===================== ABA: FORNECEDORES ===================== -->
+    <section id="tabFornecedores" role="tabpanel" aria-labelledby="tabBtnFornecedores" hidden>
+      <div class="cad-head">
+        <h2 class="section-title">Cadastro de Fornecedores</h2>
+        <div class="cad-head-acoes">
+          <button type="button" class="btn btn-ghost btn-sm" data-cad-importar="fornecedor" title="Cadastra os fornecedores das obras que ainda não estão na lista">↻ Importar das obras</button>
+          <button type="button" class="btn btn-primary btn-sm" data-cad-novo="fornecedor">+ Novo Fornecedor</button>
+        </div>
+      </div>
+      <div class="filters-box filters-box-cad">
+        <div class="filter-group search-group">
+          <label for="fornFiltroBusca">Buscar</label>
+          <input type="search" id="fornFiltroBusca" placeholder="🔍 Empresa, CNPJ, representante, e-mail..." />
+        </div>
+        <div class="filter-group">
+          <label for="fornOrdem">Ordenar por</label>
+          <select id="fornOrdem">
+            <option value="nome">Nome (A–Z)</option>
+            <option value="obras">Mais obras</option>
+          </select>
+        </div>
+      </div>
+      <p class="list-meta" id="fornecedoresMeta"></p>
+      <div class="cad-lista" id="fornecedoresLista"></div>
+    </section>
+
+    <!-- ===================== ABA: FISCAL ===================== -->
+    <section id="tabFiscais" role="tabpanel" aria-labelledby="tabBtnFiscais" hidden>
+      <div class="cad-head">
+        <h2 class="section-title">Cadastro de Fiscais</h2>
+        <div class="cad-head-acoes">
+          <button type="button" class="btn btn-ghost btn-sm" data-cad-importar="fiscal" title="Cadastra os fiscais das obras que ainda não estão na lista">↻ Importar das obras</button>
+          <button type="button" class="btn btn-primary btn-sm" data-cad-novo="fiscal">+ Novo Fiscal</button>
+        </div>
+      </div>
+      <div class="filters-box filters-box-cad">
+        <div class="filter-group search-group">
+          <label for="fiscFiltroBusca">Buscar</label>
+          <input type="search" id="fiscFiltroBusca" placeholder="🔍 Nome, matrícula, e-mail..." />
+        </div>
+        <div class="filter-group">
+          <label for="fiscOrdem">Ordenar por</label>
+          <select id="fiscOrdem">
+            <option value="nome">Nome (A–Z)</option>
+            <option value="obras">Mais obras</option>
+          </select>
+        </div>
+      </div>
+      <p class="list-meta" id="fiscaisMeta"></p>
+      <div class="cad-lista" id="fiscaisLista"></div>
     </section>
   </main>
 
@@ -269,14 +329,17 @@
 
         <fieldset class="form-section">
           <legend>3. Fiscal da Obra</legend>
+          <p class="hint-text">Comece a digitar o nome ou a matrícula e escolha um fiscal cadastrado para preencher o resto automaticamente.</p>
           <div class="grid-2">
             <div class="field">
               <label for="fiscalNome">Nome Completo *</label>
-              <input type="text" id="fiscalNome" required />
+              <input type="text" id="fiscalNome" list="dlFiscaisNome" autocomplete="off" required />
+              <datalist id="dlFiscaisNome"></datalist>
             </div>
             <div class="field">
               <label for="fiscalMatricula">Matrícula *</label>
-              <input type="text" id="fiscalMatricula" required />
+              <input type="text" id="fiscalMatricula" list="dlFiscaisMatricula" autocomplete="off" required />
+              <datalist id="dlFiscaisMatricula"></datalist>
             </div>
           </div>
           <div class="grid-2">
@@ -293,17 +356,20 @@
 
         <fieldset class="form-section">
           <legend>4. Fornecedor / Empreiteira</legend>
+          <p class="hint-text">Comece a digitar a empresa ou o CNPJ e escolha um fornecedor cadastrado para preencher o resto automaticamente.</p>
           <div class="grid-2">
             <div class="field">
               <label for="fornecedorEmpresa">Nome da Empresa *</label>
-              <input type="text" id="fornecedorEmpresa" required />
+              <input type="text" id="fornecedorEmpresa" list="dlFornecedoresNome" autocomplete="off" required />
+              <datalist id="dlFornecedoresNome"></datalist>
             </div>
             <div class="field">
               <label for="fornecedorCnpj">CNPJ</label>
-              <input type="text" id="fornecedorCnpj" inputmode="numeric" placeholder="00.000.000/0001-00" />
+              <input type="text" id="fornecedorCnpj" inputmode="numeric" list="dlFornecedoresCnpj" autocomplete="off" placeholder="00.000.000/0001-00" />
+              <datalist id="dlFornecedoresCnpj"></datalist>
             </div>
           </div>
-          <div class="grid-3">
+          <div class="grid-2">
             <div class="field">
               <label for="representanteNome">Nome do Representante</label>
               <input type="text" id="representanteNome" />
@@ -312,10 +378,10 @@
               <label for="representanteContato">Contato do Representante</label>
               <input type="tel" id="representanteContato" placeholder="(85) 99999-0000" />
             </div>
-            <div class="field">
-              <label for="representanteEmail">E-mail do Representante</label>
-              <input type="email" id="representanteEmail" placeholder="contato@fornecedor.com.br" />
-            </div>
+          </div>
+          <div class="field">
+            <span class="field-label" id="lblEmailsObra">E-mail(s) do Representante</span>
+            <div class="email-lista" id="obraEmails" role="group" aria-labelledby="lblEmailsObra"></div>
           </div>
         </fieldset>
 
@@ -412,8 +478,8 @@
             <div class="field">
               <label for="ataMinhaAssinatura">Minha Assinatura</label>
               <select id="ataMinhaAssinatura">
-                <option value="nao">Não</option>
-                <option value="sim">Sim</option>
+                <option value="nao">Não Assinado</option>
+                <option value="sim">Assinado</option>
               </select>
             </div>
           </div>
@@ -421,8 +487,9 @@
             <div class="field">
               <label for="ataAssinaturaFornecedor">Assinatura do Fornecedor</label>
               <select id="ataAssinaturaFornecedor">
-                <option value="nao">Não</option>
-                <option value="sim">Sim</option>
+                <option value="nao">Não enviado</option>
+                <option value="enviado">Enviado para fornecedor</option>
+                <option value="sim">Assinado</option>
               </select>
             </div>
             <div class="field">
@@ -459,6 +526,7 @@
         <fieldset class="form-section">
           <legend>3. Dados da Reunião</legend>
           <p class="hint-text">Agência, Objeto, AF, Fornecedor, CNPJ, Representante, Fiscal e Data de Início vêm automaticamente do cadastro da obra.</p>
+          <p class="hint-text ata-inicio-info" id="ataInicioInfo"></p>
 
           <div class="grid-3">
             <div class="field">
@@ -507,12 +575,141 @@
           </div>
         </fieldset>
 
+        <fieldset class="form-section">
+          <legend>4. Observações da Ata</legend>
+          <div class="field">
+            <label for="ataObservacoes">Observações</label>
+            <textarea id="ataObservacoes" rows="3" placeholder="Ex: fornecedor pediu para reagendar a assinatura; ata enviada por e-mail em 10/12..."></textarea>
+          </div>
+          <label class="check-inline">
+            <input type="checkbox" id="ataObsNoDocumento" />
+            Incluir estas observações no documento da ata (impressão/PDF)
+          </label>
+        </fieldset>
+
         <div class="modal-footer modal-footer-between">
           <button type="button" class="btn btn-secondary" id="btnVisualizarAta">👁️ Visualizar / Imprimir Ata</button>
           <div class="modal-footer-group">
             <button type="button" class="btn btn-ghost" data-fechar="modalAta">Cancelar</button>
             <button type="submit" class="btn btn-primary">Salvar Ata</button>
           </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: ART / RASCUNHO ===================== -->
+  <div class="modal-backdrop" id="modalArt" aria-hidden="true">
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="modalArtTitulo">
+      <div class="modal-header">
+        <h2 id="modalArtTitulo">📋 Controle de ART / Rascunho</h2>
+        <button type="button" class="btn-close" data-fechar="modalArt" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="formArt" class="modal-body" novalidate>
+        <input type="hidden" id="artObraUid" />
+        <fieldset class="form-section">
+          <legend>Etapa atual</legend>
+          <div class="field">
+            <label for="artEtapa">Situação da ART</label>
+            <select id="artEtapa"></select>
+          </div>
+          <div class="field">
+            <label for="artObservacao">Observações desta etapa</label>
+            <textarea id="artObservacao" rows="4" placeholder="Ex: rascunho devolvido com ajuste no nº do contrato..."></textarea>
+          </div>
+          <p class="hint-text">Cada etapa guarda as próprias observações. Troque a etapa no menu para ver ou editar as anotações dela.</p>
+        </fieldset>
+        <fieldset class="form-section">
+          <legend>Histórico</legend>
+          <ol class="art-historico" id="artHistorico"></ol>
+        </fieldset>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-fechar="modalArt">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: FORNECEDOR (cadastro) ===================== -->
+  <div class="modal-backdrop" id="modalFornecedor" aria-hidden="true">
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="modalFornecedorTitulo">
+      <div class="modal-header">
+        <h2 id="modalFornecedorTitulo">Novo Fornecedor</h2>
+        <button type="button" class="btn-close" data-fechar="modalFornecedor" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="formFornecedor" class="modal-body" novalidate>
+        <input type="hidden" id="cadFornUid" />
+        <fieldset class="form-section">
+          <legend>Dados do Fornecedor</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="cadFornEmpresa">Nome da Empresa *</label>
+              <input type="text" id="cadFornEmpresa" required />
+            </div>
+            <div class="field">
+              <label for="cadFornCnpj">CNPJ</label>
+              <input type="text" id="cadFornCnpj" inputmode="numeric" placeholder="00.000.000/0001-00" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="cadFornRepresentante">Nome do Representante</label>
+              <input type="text" id="cadFornRepresentante" />
+            </div>
+            <div class="field">
+              <label for="cadFornContato">Contato do Representante</label>
+              <input type="tel" id="cadFornContato" placeholder="(85) 99999-0000" />
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-label" id="lblEmailsCad">E-mail(s) do Representante</span>
+            <div class="email-lista" id="cadFornEmails" role="group" aria-labelledby="lblEmailsCad"></div>
+          </div>
+        </fieldset>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-fechar="modalFornecedor">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Fornecedor</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: FISCAL (cadastro) ===================== -->
+  <div class="modal-backdrop" id="modalFiscal" aria-hidden="true">
+    <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="modalFiscalTitulo">
+      <div class="modal-header">
+        <h2 id="modalFiscalTitulo">Novo Fiscal</h2>
+        <button type="button" class="btn-close" data-fechar="modalFiscal" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="formFiscal" class="modal-body" novalidate>
+        <input type="hidden" id="cadFiscUid" />
+        <fieldset class="form-section">
+          <legend>Dados do Fiscal</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="cadFiscNome">Nome Completo *</label>
+              <input type="text" id="cadFiscNome" required />
+            </div>
+            <div class="field">
+              <label for="cadFiscMatricula">Matrícula</label>
+              <input type="text" id="cadFiscMatricula" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="cadFiscEmail">E-mail</label>
+              <input type="email" id="cadFiscEmail" placeholder="fiscal@empresa.com.br" />
+            </div>
+            <div class="field">
+              <label for="cadFiscContato">Contato</label>
+              <input type="tel" id="cadFiscContato" placeholder="(85) 99999-0000" />
+            </div>
+          </div>
+        </fieldset>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-fechar="modalFiscal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Fiscal</button>
         </div>
       </form>
     </div>
