@@ -1446,6 +1446,7 @@ textarea:focus {
 
 /* Modal ART */
 .modal-card-sm { max-width: 640px; }
+.modal-card-xs { max-width: 440px; }
 
 .art-historico {
   list-style: none;
