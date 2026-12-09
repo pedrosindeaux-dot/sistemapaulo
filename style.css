@@ -1686,7 +1686,20 @@ body.sem-sessao .tela-login {
 @media (max-width: 760px) {
   .container { padding: 0 12px; margin-top: 14px; }
   .topbar-inner { padding: 10px 12px; }
-  .tabs-inner { padding: 0 8px; }
+  /* Abas quebram em linhas (sem rolagem lateral), dividindo o espaço por igual */
+  .tabs-inner {
+    padding: 4px 8px;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 2px 4px;
+  }
+  .tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 8px 10px;
+    min-height: 42px;
+    font-size: 0.88rem;
+  }
   .brand h1 { font-size: 1.05rem; }
   .brand small { display: none; }
   .topbar-actions { width: 100%; }
