@@ -63,11 +63,8 @@
         <button type="button" class="btn btn-secondary sync-btn" id="btnSync" data-estado="off" title="Sincronização com a nuvem">
           <span class="sync-dot" aria-hidden="true"></span><span id="syncTexto">Nuvem</span>
         </button>
-        <button type="button" class="btn btn-secondary" id="btnExportar" title="Baixar backup em JSON">⬇️ Backup</button>
-        <label class="btn btn-secondary" title="Restaurar backup JSON" tabindex="0" id="lblImportar">
-          ⬆️ Restaurar
-          <input type="file" id="inputImportar" accept=".json,application/json" hidden />
-        </label>
+        <button type="button" class="btn btn-secondary" id="btnAlterarSenha">🔑 Alterar senha</button>
+        <button type="button" class="btn btn-secondary" id="btnSair">↪ Sair</button>
         <button type="button" class="btn btn-primary" id="btnNovaObra">+ Nova Obra</button>
       </div>
     </div>
@@ -762,35 +759,49 @@
   <div class="modal-backdrop" id="modalSync" aria-hidden="true">
     <div class="modal-card modal-card-sm" role="dialog" aria-modal="true" aria-labelledby="modalSyncTitulo">
       <div class="modal-header">
-        <h2 id="modalSyncTitulo">☁️ Conta e sincronização</h2>
+        <h2 id="modalSyncTitulo">☁️ Sincronização</h2>
         <button type="button" class="btn-close" data-fechar="modalSync" aria-label="Fechar">&times;</button>
       </div>
 
       <!-- Conectado -->
       <div class="modal-body" id="painelSyncConectado">
         <div class="sync-resumo" id="syncResumo"></div>
-        <details class="sync-trocar">
-          <summary>Trocar minha senha</summary>
-          <form id="formSyncSenha" novalidate>
-            <div class="grid-2">
-              <div class="field">
-                <label for="syncSenhaAtual">Senha atual</label>
-                <input type="password" id="syncSenhaAtual" autocomplete="current-password" required />
-              </div>
-              <div class="field">
-                <label for="syncSenhaNova">Nova senha</label>
-                <input type="password" id="syncSenhaNova" autocomplete="new-password" minlength="6" required />
-              </div>
-            </div>
-            <p class="hint-text">Os outros aparelhos vão pedir a senha nova.</p>
-            <button type="submit" class="btn btn-ghost btn-sm">Salvar nova senha</button>
-          </form>
-        </details>
-        <div class="modal-footer modal-footer-between">
-          <button type="button" class="btn btn-danger" id="btnSyncSair">Sair do sistema</button>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-fechar="modalSync">Fechar</button>
           <button type="button" class="btn btn-primary" id="btnSyncAgora">↻ Sincronizar agora</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: ALTERAR SENHA ===================== -->
+  <div class="modal-backdrop" id="modalSenha" aria-hidden="true">
+    <div class="modal-card modal-card-xs" role="dialog" aria-modal="true" aria-labelledby="modalSenhaTitulo">
+      <div class="modal-header">
+        <h2 id="modalSenhaTitulo">🔑 Alterar senha</h2>
+        <button type="button" class="btn-close" data-fechar="modalSenha" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="formAlterarSenha" class="modal-body" novalidate>
+        <input type="text" autocomplete="username" value="paulosindeaux" hidden readonly />
+        <div class="field">
+          <label for="senhaAtual">Senha atual</label>
+          <input type="password" id="senhaAtual" autocomplete="current-password" required />
+        </div>
+        <div class="field">
+          <label for="senhaNova1">Nova senha (mínimo 6 caracteres)</label>
+          <input type="password" id="senhaNova1" autocomplete="new-password" minlength="6" required />
+        </div>
+        <div class="field">
+          <label for="senhaNova2">Repita a nova senha</label>
+          <input type="password" id="senhaNova2" autocomplete="new-password" minlength="6" required />
+        </div>
+        <p class="sync-erro" id="senhaErro" role="alert"></p>
+        <p class="hint-text">Nos outros aparelhos conectados, será preciso entrar de novo com a senha nova.</p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-fechar="modalSenha">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSalvarSenha">Salvar nova senha</button>
+        </div>
+      </form>
     </div>
   </div>
 

@@ -2113,19 +2113,37 @@ async function sair() {
   mostrarLogin();
 }
 
-async function trocarSenhaSync(e) {
+function abrirAlterarSenha() {
+  $('formAlterarSenha').reset();
+  $('senhaErro').textContent = '';
+  abrirModal('modalSenha', 'senhaAtual');
+}
+
+async function salvarAlterarSenha(e) {
   e.preventDefault();
-  const form = $('formSyncSenha');
-  if (!form.reportValidity()) return;
-  if ($('syncSenhaNova').value === CONFIG.sync.senhaPadrao) { toast('⚠️ Escolha uma senha diferente da senha padrão.'); return; }
+  const atual = $('senhaAtual').value;
+  const n1 = $('senhaNova1').value;
+  const n2 = $('senhaNova2').value;
+  const erro = $('senhaErro');
+  erro.textContent = '';
+  if (!atual) { erro.textContent = 'Informe a senha atual.'; return; }
+  if (n1.length < 6) { erro.textContent = 'A nova senha precisa de pelo menos 6 caracteres.'; return; }
+  if (n1 !== n2) { erro.textContent = 'As senhas novas não conferem.'; return; }
+  if (n1 === atual || n1 === CONFIG.sync.senhaPadrao) { erro.textContent = 'Escolha uma senha diferente da atual e da senha padrão.'; return; }
+
+  const btn = $('btnSalvarSenha');
+  btn.disabled = true;
   try {
-    const r = await chamarApi('/api/senha', { senhaAtual: $('syncSenhaAtual').value, novaSenha: $('syncSenhaNova').value });
+    const r = await chamarApi('/api/senha', { senhaAtual: atual, novaSenha: n1 });
     syncEstado.token = r.token;
     gravarSyncEstado();
-    form.reset();
+    fecharModal('modalSenha');
     toast('Senha alterada ✅');
   } catch (err) {
-    toast(`⚠️ ${err.message}`);
+    erro.textContent = err.status === 400 ? err.message
+      : err.status ? err.message : 'Sem conexão com a internet. Tente de novo.';
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -2141,8 +2159,9 @@ function configurarSync() {
     mostrarLogin();
   }
   $('btnSync').addEventListener('click', abrirModalSync);
-  $('formSyncSenha').addEventListener('submit', trocarSenhaSync);
-  $('btnSyncSair').addEventListener('click', sair);
+  $('btnAlterarSenha').addEventListener('click', abrirAlterarSenha);
+  $('formAlterarSenha').addEventListener('submit', salvarAlterarSenha);
+  $('btnSair').addEventListener('click', sair);
   $('btnSyncAgora').addEventListener('click', async () => {
     await sincronizar({ silencioso: false });
     abrirModalSync();
@@ -2335,11 +2354,6 @@ function configurarEventos() {
 
   // Topo
   $('btnNovaObra').addEventListener('click', abrirNovaObra);
-  $('btnExportar').addEventListener('click', exportarBackup);
-  $('inputImportar').addEventListener('change', importarBackup);
-  $('lblImportar').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('inputImportar').click(); }
-  });
 
   // Modais: botões de fechar, ESC e clique fora (só na pré-visualização)
   document.querySelectorAll('[data-fechar]').forEach((b) => {
