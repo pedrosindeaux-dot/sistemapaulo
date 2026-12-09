@@ -18,6 +18,9 @@ const CONFIG = {
     // Endereço do Worker no Cloudflare (sistemapaulo-api)
     url: 'https://sistemapaulo-api.pedrosindeaux.workers.dev',
     storageKey: 'caderno_obras_sync_v1',
+    // Usado só enquanto o Worker publicado não confere o usuário no servidor
+    usuario: 'paulosindeaux',
+    senhaPadrao: '123456',
     intervaloMs: 60000,
     esperaMs: 1500
   },
@@ -2028,6 +2031,13 @@ async function entrar(e) {
   btn.textContent = 'Entrando…';
   try {
     const r = await chamarApi('/api/login', { login, senha }, false);
+    // Worker que ainda não confere o usuário (não devolve "usuario"): confere aqui
+    if (!r.usuario && login.toLowerCase() !== CONFIG.sync.usuario) {
+      const e = new Error('Usuário ou senha incorretos.');
+      e.status = 401;
+      throw e;
+    }
+    const trocar = typeof r.trocarSenha === 'boolean' ? r.trocarSenha : senha === CONFIG.sync.senhaPadrao;
     try { localStorage.setItem('caderno_obras_ultimo_login', login); } catch { /* ignore */ }
     // Aparelho novo, só com o exemplo, e a nuvem já tem dados: descarta o exemplo
     if (r.total > 0 && soDadosDeExemplo()) {
@@ -2038,7 +2048,7 @@ async function entrar(e) {
       aplicandoRemoto = true;
       try { gravarStorage(obras); gravarCadastro('fornecedor'); gravarCadastro('fiscal'); } finally { aplicandoRemoto = false; }
     }
-    if (r.trocarSenha) {
+    if (trocar) {
       tokenTroca = r.token;
       senhaDigitada = senha;
       $('formLogin').hidden = true;
@@ -2050,7 +2060,8 @@ async function entrar(e) {
     }
     await liberarSistema(r.token);
   } catch (err) {
-    $('loginErro').textContent = err.status ? err.message : 'Sem conexão com a internet. Tente de novo.';
+    $('loginErro').textContent = err.status === 401 ? 'Usuário ou senha incorretos.'
+      : err.status ? err.message : 'Sem conexão com a internet. Tente de novo.';
   } finally {
     btn.disabled = false;
     btn.textContent = 'Entrar';
@@ -2065,7 +2076,7 @@ async function salvarNovaSenha(e) {
   erro.textContent = '';
   if (n1.length < 6) { erro.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
   if (n1 !== n2) { erro.textContent = 'As senhas não conferem.'; return; }
-  if (n1 === senhaDigitada) { erro.textContent = 'Escolha uma senha diferente da senha padrão.'; return; }
+  if (n1 === senhaDigitada || n1 === CONFIG.sync.senhaPadrao) { erro.textContent = 'Escolha uma senha diferente da senha padrão.'; return; }
 
   const btn = $('btnNovaSenha');
   btn.disabled = true;
@@ -2106,6 +2117,7 @@ async function trocarSenhaSync(e) {
   e.preventDefault();
   const form = $('formSyncSenha');
   if (!form.reportValidity()) return;
+  if ($('syncSenhaNova').value === CONFIG.sync.senhaPadrao) { toast('⚠️ Escolha uma senha diferente da senha padrão.'); return; }
   try {
     const r = await chamarApi('/api/senha', { senhaAtual: $('syncSenhaAtual').value, novaSenha: $('syncSenhaNova').value });
     syncEstado.token = r.token;
