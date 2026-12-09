@@ -18,6 +18,9 @@ const CONFIG = {
     // Endereço do Worker no Cloudflare (sistemapaulo-api)
     url: 'https://sistemapaulo-api.pedrosindeaux.workers.dev',
     storageKey: 'caderno_obras_sync_v1',
+    // Usado só enquanto o Worker publicado não confere o usuário no servidor
+    usuario: 'paulosindeaux',
+    senhaPadrao: '123456',
     intervaloMs: 60000,
     esperaMs: 1500
   },
@@ -1820,7 +1823,7 @@ function definirStatusSync(estado, texto) {
   const btn = $('btnSync');
   if (!btn) return;
   const padrao = {
-    off: 'Conectar nuvem',
+    off: 'Nuvem',
     sincronizando: 'Sincronizando…',
     ok: `Sincronizado ${horaCurta(syncEstado.ultimaSync)}`.trim(),
     pendente: 'Alterações pendentes',
@@ -1829,7 +1832,7 @@ function definirStatusSync(estado, texto) {
   };
   btn.dataset.estado = estado;
   $('syncTexto').textContent = texto || padrao[estado] || '';
-  btn.title = estado === 'off' ? 'Conectar à nuvem para sincronizar' : `Nuvem: ${$('syncTexto').textContent}`;
+  btn.title = `Conta e sincronização: ${$('syncTexto').textContent}`;
 }
 
 async function chamarApi(rota, corpo, comToken = true) {
@@ -1960,11 +1963,11 @@ async function sincronizar({ silencioso = true } = {}) {
     return true;
   } catch (e) {
     console.error('Sincronização:', e);
-    if (e.status === 401) {
+    if (e.status === 401 || e.status === 403) {
+      // Sessão expirada ou senha trocada em outro aparelho: volta para o login
       syncEstado.token = '';
       gravarSyncEstado();
-      definirStatusSync('off', 'Reconectar nuvem');
-      toast('☁️ A nuvem pediu a senha de novo.');
+      mostrarLogin('Sua sessão terminou. Entre novamente.');
     } else if (!navigator.onLine || e instanceof TypeError) {
       definirStatusSync('offline');
     } else {
@@ -1985,60 +1988,57 @@ function agendarSync(espera = CONFIG.sync.esperaMs) {
   syncTimer = setTimeout(() => sincronizar(), espera);
 }
 
-/* ---------- Modal de conexão ---------- */
+/* ---------- Login do sistema ---------- */
+let tokenTroca = '';      // token provisório (senha padrão): só serve para trocar a senha
+let senhaDigitada = '';   // senha usada no login, exigida pela troca
+
 function soDadosDeExemplo() {
   return obras.every((o) => String(o.uid).startsWith('exemplo-'));
 }
 
-async function abrirModalSync() {
-  const conectado = syncConectado();
-  $('formSyncLogin').hidden = conectado;
-  $('painelSyncConectado').hidden = !conectado;
-  $('syncErro').textContent = '';
-
-  if (conectado) {
-    $('syncResumo').innerHTML = `
-      <p><strong>Conectado.</strong> ${syncEstado.ultimaSync ? `Última sincronização às ${horaCurta(syncEstado.ultimaSync)}.` : ''}</p>
-      <p class="hint-text">Na nuvem: ${plural(obras.length, 'obra', 'obras')}, ${plural(cadastros.fornecedor.length, 'fornecedor', 'fornecedores')} e ${plural(cadastros.fiscal.length, 'fiscal', 'fiscais')}.
-      As alterações sobem sozinhas alguns segundos depois de salvas.</p>`;
-    abrirModal('modalSync', 'btnSyncAgora');
-    return;
-  }
-
-  $('formSyncLogin').reset();
-  $('grupoSyncSenha2').hidden = true;
-  $('syncLegend').textContent = 'Entrar';
-  $('syncSenhaLabel').textContent = 'Senha da nuvem';
-  $('btnSyncEntrar').textContent = 'Conectar';
-  abrirModal('modalSync', 'syncSenha');
-
-  try {
-    const st = await chamarApi('/api/status', undefined, false);
-    if (!st.configurado) {
-      $('syncLegend').textContent = 'Primeiro acesso — crie a senha';
-      $('syncSenhaLabel').textContent = 'Nova senha (mín. 6 caracteres)';
-      $('grupoSyncSenha2').hidden = false;
-      $('syncSenha').autocomplete = 'new-password';
-      $('btnSyncEntrar').textContent = 'Criar senha e conectar';
-      $('syncIntro').textContent = 'Primeiro acesso: crie a senha da nuvem. Os dados que já estão neste navegador serão enviados automaticamente.';
-    }
-  } catch {
-    $('syncErro').textContent = 'Não foi possível falar com a nuvem agora. Confira a internet.';
-  }
+function mostrarLogin(mensagem = '') {
+  clearTimeout(syncTimer);
+  document.querySelectorAll('.modal-backdrop.open').forEach((m) => fecharModal(m.id));
+  document.body.classList.add('sem-sessao');
+  $('formLogin').hidden = false;
+  $('formNovaSenha').hidden = true;
+  $('loginSenha').value = '';
+  $('loginErro').textContent = mensagem;
+  definirStatusSync('off');
+  setTimeout(() => ($('loginUsuario').value ? $('loginSenha') : $('loginUsuario')).focus(), 50);
 }
 
-async function conectarSync(e) {
-  e.preventDefault();
-  const senha = $('syncSenha').value;
-  const criando = !$('grupoSyncSenha2').hidden;
-  $('syncErro').textContent = '';
-  if (senha.length < 6) { $('syncErro').textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
-  if (criando && senha !== $('syncSenha2').value) { $('syncErro').textContent = 'As senhas não conferem.'; return; }
+async function liberarSistema(token) {
+  syncEstado = { token, cursor: 0, snap: {}, ultimaSync: '' };
+  gravarSyncEstado();
+  tokenTroca = '';
+  senhaDigitada = '';
+  document.body.classList.remove('sem-sessao');
+  renderizarAposSync();
+  const ok = await sincronizar();
+  if (ok) renderizarAposSync();
+}
 
-  const btn = $('btnSyncEntrar');
+async function entrar(e) {
+  e.preventDefault();
+  const login = $('loginUsuario').value.trim();
+  const senha = $('loginSenha').value;
+  $('loginErro').textContent = '';
+  if (!login || !senha) { $('loginErro').textContent = 'Informe usuário e senha.'; return; }
+
+  const btn = $('btnLogin');
   btn.disabled = true;
+  btn.textContent = 'Entrando…';
   try {
-    const r = await chamarApi('/api/login', { senha }, false);
+    const r = await chamarApi('/api/login', { login, senha }, false);
+    // Worker que ainda não confere o usuário (não devolve "usuario"): confere aqui
+    if (!r.usuario && login.toLowerCase() !== CONFIG.sync.usuario) {
+      const e = new Error('Usuário ou senha incorretos.');
+      e.status = 401;
+      throw e;
+    }
+    const trocar = typeof r.trocarSenha === 'boolean' ? r.trocarSenha : senha === CONFIG.sync.senhaPadrao;
+    try { localStorage.setItem('caderno_obras_ultimo_login', login); } catch { /* ignore */ }
     // Aparelho novo, só com o exemplo, e a nuvem já tem dados: descarta o exemplo
     if (r.total > 0 && soDadosDeExemplo()) {
       obras = [];
@@ -2048,38 +2048,82 @@ async function conectarSync(e) {
       aplicandoRemoto = true;
       try { gravarStorage(obras); gravarCadastro('fornecedor'); gravarCadastro('fiscal'); } finally { aplicandoRemoto = false; }
     }
-    syncEstado = { token: r.token, cursor: 0, snap: {}, ultimaSync: '' };
-    gravarSyncEstado();
-    fecharModal('modalSync');
-    toast('Conectado ☁️ — enviando e recebendo dados…');
-    const ok = await sincronizar({ silencioso: false });
-    if (ok) renderizarAposSync();
+    if (trocar) {
+      tokenTroca = r.token;
+      senhaDigitada = senha;
+      $('formLogin').hidden = true;
+      $('formNovaSenha').hidden = false;
+      $('formNovaSenha').reset();
+      $('novaSenhaErro').textContent = '';
+      $('novaSenha1').focus();
+      return;
+    }
+    await liberarSistema(r.token);
   } catch (err) {
-    $('syncErro').textContent = err.status ? err.message : 'Sem conexão com a nuvem. Tente de novo.';
+    $('loginErro').textContent = err.status === 401 ? 'Usuário ou senha incorretos.'
+      : err.status ? err.message : 'Sem conexão com a internet. Tente de novo.';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Entrar';
+  }
+}
+
+async function salvarNovaSenha(e) {
+  e.preventDefault();
+  const n1 = $('novaSenha1').value;
+  const n2 = $('novaSenha2').value;
+  const erro = $('novaSenhaErro');
+  erro.textContent = '';
+  if (n1.length < 6) { erro.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
+  if (n1 !== n2) { erro.textContent = 'As senhas não conferem.'; return; }
+  if (n1 === senhaDigitada || n1 === CONFIG.sync.senhaPadrao) { erro.textContent = 'Escolha uma senha diferente da senha padrão.'; return; }
+
+  const btn = $('btnNovaSenha');
+  btn.disabled = true;
+  try {
+    syncEstado.token = tokenTroca; // usado só nesta chamada
+    const r = await chamarApi('/api/senha', { senhaAtual: senhaDigitada, novaSenha: n1 });
+    toast('Senha criada ✅ Bem-vindo!');
+    await liberarSistema(r.token);
+  } catch (err) {
+    syncEstado.token = '';
+    erro.textContent = err.status ? err.message : 'Sem conexão com a internet. Tente de novo.';
   } finally {
     btn.disabled = false;
   }
 }
 
-function desconectarSync() {
-  if (!confirm('Desconectar este aparelho da nuvem?\nOs dados continuam salvos neste navegador e na nuvem.')) return;
-  syncEstado = { token: '', cursor: 0, snap: {}, ultimaSync: '' };
+function abrirModalSync() {
+  $('syncResumo').innerHTML = `
+    <p><strong>Conectado.</strong> ${syncEstado.ultimaSync ? `Última sincronização às ${horaCurta(syncEstado.ultimaSync)}.` : ''}</p>
+    <p class="hint-text">${plural(obras.length, 'obra', 'obras')}, ${plural(cadastros.fornecedor.length, 'fornecedor', 'fornecedores')} e ${plural(cadastros.fiscal.length, 'fiscal', 'fiscais')}.
+    As alterações vão para a nuvem sozinhas alguns segundos depois de salvas.</p>`;
+  abrirModal('modalSync', 'btnSyncAgora');
+}
+
+async function sair() {
+  const pendentes = coletarMudancas().length;
+  if (pendentes && navigator.onLine) await sincronizar();
+  const aviso = coletarMudancas().length
+    ? '\n\n⚠️ Há alterações que ainda não foram para a nuvem (sem internet). Elas continuam guardadas neste navegador e sobem no próximo login.'
+    : '';
+  if (!confirm(`Sair do sistema neste aparelho?${aviso}`)) return;
+  syncEstado.token = '';
   gravarSyncEstado();
-  definirStatusSync('off');
-  fecharModal('modalSync');
-  toast('Aparelho desconectado da nuvem');
+  mostrarLogin();
 }
 
 async function trocarSenhaSync(e) {
   e.preventDefault();
   const form = $('formSyncSenha');
   if (!form.reportValidity()) return;
+  if ($('syncSenhaNova').value === CONFIG.sync.senhaPadrao) { toast('⚠️ Escolha uma senha diferente da senha padrão.'); return; }
   try {
     const r = await chamarApi('/api/senha', { senhaAtual: $('syncSenhaAtual').value, novaSenha: $('syncSenhaNova').value });
     syncEstado.token = r.token;
     gravarSyncEstado();
     form.reset();
-    toast('Senha da nuvem alterada ✅');
+    toast('Senha alterada ✅');
   } catch (err) {
     toast(`⚠️ ${err.message}`);
   }
@@ -2087,11 +2131,18 @@ async function trocarSenhaSync(e) {
 
 function configurarSync() {
   carregarSyncEstado();
-  definirStatusSync(syncConectado() ? 'pendente' : 'off');
+  $('formLogin').addEventListener('submit', entrar);
+  $('formNovaSenha').addEventListener('submit', salvarNovaSenha);
+  try { $('loginUsuario').value = localStorage.getItem('caderno_obras_ultimo_login') || ''; } catch { /* ignore */ }
+  if (syncConectado()) {
+    document.body.classList.remove('sem-sessao'); // sessão salva: abre direto (funciona sem internet)
+    definirStatusSync('pendente');
+  } else {
+    mostrarLogin();
+  }
   $('btnSync').addEventListener('click', abrirModalSync);
-  $('formSyncLogin').addEventListener('submit', conectarSync);
   $('formSyncSenha').addEventListener('submit', trocarSenhaSync);
-  $('btnSyncSair').addEventListener('click', desconectarSync);
+  $('btnSyncSair').addEventListener('click', sair);
   $('btnSyncAgora').addEventListener('click', async () => {
     await sincronizar({ silencioso: false });
     abrirModalSync();
