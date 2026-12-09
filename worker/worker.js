@@ -9,14 +9,17 @@
      ALLOWED_ORIGINS → ex.: https://pedrosindeaux-dot.github.io
        (se ausente, usa o padrão abaixo)
 
-   Não há segredo para configurar no painel: a senha de acesso é criada
-   no próprio app no primeiro uso e fica guardada só como hash (PBKDF2)
-   no D1, junto com a chave aleatória que assina os tokens.
+   Não há segredo para configurar no painel. O usuário, o hash da senha
+   (PBKDF2) e a chave que assina os tokens ficam na tabela "config" do D1:
+     usuario_login, senha_sal, senha_hash, senha_versao, trocar_senha,
+     token_segredo
+   Com trocar_senha = 1 (senha padrão), o token só serve para trocar a
+   senha; a sincronização fica bloqueada até a troca.
 
    Rotas:
-     GET  /api/status          → { ok, configurado }
-     POST /api/login  {senha}  → { token, total }   (1º uso: define a senha)
-     POST /api/senha  {senhaAtual, novaSenha}        (troca a senha)
+     GET  /api/status                 → { ok, configurado }
+     POST /api/login  {login, senha}  → { token, total, trocarSenha, usuario }
+     POST /api/senha  {senhaAtual, novaSenha} → { token }
      POST /api/sync   {cursor, mudancas[]} → { cursor, mudancas[] }
 
    Modelo: cada registro (obra, fornecedor, fiscal) é um documento JSON.
@@ -30,6 +33,7 @@ const TOKEN_DIAS = 365;
 const PBKDF2_ITER = 20000;
 const MAX_MUDANCAS = 2000;
 const MAX_BYTES_DOC = 200 * 1024;
+const SENHA_PADRAO = '123456';
 
 class HttpError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
@@ -110,12 +114,12 @@ async function lerConfig(env, chave) {
 }
 
 /* ---------------- autenticação ---------------- */
-async function criarToken(env, segredo, versao) {
-  const payload = b64url(enc.encode(JSON.stringify({ v: versao, exp: Date.now() + TOKEN_DIAS * 864e5 })));
+async function criarToken(env, segredo, versao, trocar = false) {
+  const payload = b64url(enc.encode(JSON.stringify({ v: versao, t: trocar ? 1 : 0, exp: Date.now() + TOKEN_DIAS * 864e5 })));
   return `${payload}.${await hmac(segredo, payload)}`;
 }
 
-async function exigirToken(env, req) {
+async function exigirToken(env, req, { permitirTroca = false } = {}) {
   const h = req.headers.get('Authorization') || '';
   const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
   const [payload, assinatura] = tok.split('.');
@@ -127,7 +131,8 @@ async function exigirToken(env, req) {
   if (Date.now() > dados.exp) throw new HttpError(401, 'Sessão expirada. Conecte de novo.');
   // Trocar a senha invalida todos os tokens antigos
   const versao = Number(await lerConfig(env, 'senha_versao')) || 1;
-  if (dados.v !== versao) throw new HttpError(401, 'A senha foi alterada. Conecte de novo.');
+  if (dados.v !== versao) throw new HttpError(401, 'A senha foi alterada. Entre de novo.');
+  if (dados.t && !permitirTroca) throw new HttpError(403, 'Troque a senha padrão antes de continuar.');
 }
 
 async function totalDocs(env) {
@@ -135,50 +140,45 @@ async function totalDocs(env) {
 }
 
 async function login(env, req) {
-  const { senha } = await req.json().catch(() => ({}));
-  const s = String(senha || '');
-  const hashSalvo = await lerConfig(env, 'senha_hash');
-
-  if (!hashSalvo) {
-    // Primeiro uso: a senha enviada passa a ser a senha do sistema
-    if (s.length < 6) throw new HttpError(400, 'Crie uma senha com pelo menos 6 caracteres.');
-    const sal = aleatorio(16);
-    const segredo = aleatorio(32);
-    // INSERT OR IGNORE evita que dois "primeiros acessos" simultâneos se sobrescrevam
-    await env.DB.batch([
-      env.DB.prepare('INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)').bind('senha_sal', sal),
-      env.DB.prepare('INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)').bind('senha_hash', await pbkdf2(s, sal)),
-      env.DB.prepare('INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)').bind('token_segredo', segredo),
-      env.DB.prepare('INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)').bind('senha_versao', '1')
-    ]);
-  }
-
+  const { login: usuario, senha } = await req.json().catch(() => ({}));
+  const loginSalvo = await lerConfig(env, 'usuario_login');
   const sal = await lerConfig(env, 'senha_sal');
   const hash = await lerConfig(env, 'senha_hash');
-  if (!iguais(hash, await pbkdf2(s, sal))) {
+  if (!loginSalvo || !sal || !hash) throw new HttpError(503, 'O acesso ainda não foi configurado.');
+
+  const loginOk = String(usuario || '').trim().toLowerCase() === loginSalvo.toLowerCase();
+  const senhaOk = iguais(hash, await pbkdf2(String(senha || ''), sal));
+  if (!loginOk || !senhaOk) {
     await new Promise((r) => setTimeout(r, 800)); // freia tentativas
-    throw new HttpError(401, 'Senha incorreta.');
+    throw new HttpError(401, 'Usuário ou senha incorretos.');
   }
+  const trocar = (await lerConfig(env, 'trocar_senha')) === '1';
   const versao = Number(await lerConfig(env, 'senha_versao')) || 1;
-  const token = await criarToken(env, await lerConfig(env, 'token_segredo'), versao);
-  return json({ token, total: await totalDocs(env), primeiroAcesso: !hashSalvo });
+  const token = await criarToken(env, await lerConfig(env, 'token_segredo'), versao, trocar);
+  return json({ token, total: await totalDocs(env), trocarSenha: trocar, usuario: loginSalvo });
 }
 
 async function trocarSenha(env, req) {
-  await exigirToken(env, req);
+  await exigirToken(env, req, { permitirTroca: true });
   const { senhaAtual, novaSenha } = await req.json().catch(() => ({}));
   const sal = await lerConfig(env, 'senha_sal');
   if (!iguais(await lerConfig(env, 'senha_hash'), await pbkdf2(String(senhaAtual || ''), sal))) {
     throw new HttpError(400, 'A senha atual está incorreta.');
   }
-  if (String(novaSenha || '').length < 6) throw new HttpError(400, 'A nova senha precisa de pelo menos 6 caracteres.');
+  const nova = String(novaSenha || '');
+  if (nova.length < 6) throw new HttpError(400, 'A nova senha precisa de pelo menos 6 caracteres.');
+  if (nova === SENHA_PADRAO || nova === String(senhaAtual || '')) {
+    throw new HttpError(400, 'Escolha uma senha diferente da atual e da senha padrão.');
+  }
   const novoSal = aleatorio(16);
   const versao = (Number(await lerConfig(env, 'senha_versao')) || 1) + 1;
   await env.DB.batch([
     env.DB.prepare('UPDATE config SET valor = ? WHERE chave = ?').bind(novoSal, 'senha_sal'),
-    env.DB.prepare('UPDATE config SET valor = ? WHERE chave = ?').bind(await pbkdf2(String(novaSenha), novoSal), 'senha_hash'),
+    env.DB.prepare('UPDATE config SET valor = ? WHERE chave = ?').bind(await pbkdf2(nova, novoSal), 'senha_hash'),
     env.DB.prepare('INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor')
-      .bind('senha_versao', String(versao))
+      .bind('senha_versao', String(versao)),
+    env.DB.prepare('INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor')
+      .bind('trocar_senha', '0')
   ]);
   const token = await criarToken(env, await lerConfig(env, 'token_segredo'), versao);
   return json({ token });
@@ -249,7 +249,7 @@ export default {
       const rota = pathname.replace(/\/+$/, '');
       let res;
       if (rota === '' || rota === '/api' || rota === '/api/status') {
-        res = json({ app: 'sistemapaulo-api', ok: true, configurado: Boolean(await lerConfig(env, 'senha_hash')) });
+        res = json({ app: 'sistemapaulo-api', ok: true, configurado: Boolean(await lerConfig(env, 'usuario_login')) });
       } else if (rota === '/api/login' && req.method === 'POST') {
         res = await login(env, req);
       } else if (rota === '/api/senha' && req.method === 'POST') {
