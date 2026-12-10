@@ -74,41 +74,6 @@ const DIAS_SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira',
 /* ---------------------------------------------------------
    Dados de exemplo (usados só se não houver nada salvo)
    --------------------------------------------------------- */
-const DADOS_EXEMPLO = [
-  {
-    uid: 'exemplo-obr-2026-001', // uid fixo: permite descartar o exemplo ao conectar na nuvem
-    id: 'OBR-2026-001',
-    af: 'AF 2026/419',
-    status: 'andamento',
-    estado: 'MG',
-    cidade: 'Januária',
-    valorInicial: 185000,
-    pastaServidor: '',
-    objeto: 'serviços de alteração de leiaute no imóvel utilizado pela Agência Januária – MG.',
-    agencia: { nome: 'Agência Januária', gerente: 'Carlos Eduardo Mendes', contato: '(38) 98877-1122' },
-    fiscal: { nome: 'Mauro César do Nascimento', matricula: 'F086096', email: '1717_cotacao@bnb.gov.br', contato: '(85) 9 9857-1695' },
-    fornecedor: {
-      empresa: 'DECORA VIDROS LTDA', cnpj: '10.513.493/0001-17', representante: 'Márcio Gonçalves',
-      contato: '(38) 99988-7766', email: 'contato@decoravidros.com.br'
-    },
-    datas: { prazoInicial: '2026-08-03', prazoFinal: '2026-10-17', realInicial: '', realFinal: '' },
-    aditivo: { possui: false, tipo: '', diasPrazo: 0, valorAditivo: 0, justificativa: '' },
-    ata: {
-      numero: 'XXX',
-      fase: 'elaborando',
-      minhaAssinatura: 'sim',
-      assinaturaFornecedor: 'nao',
-      assinaturaFiscal: 'encaminhada_isabele',
-      dataReuniao: '2026-06-23',
-      horaReuniao: '10:00',
-      auxiliarNome: 'Francisca Nycole Lira Aguiar',
-      auxiliarCargo: 'Arquiteta e Urbanista',
-      auxiliarMatricula: 'C021219',
-      auxiliarContato: '(85) 9 9439-7608'
-    }
-  }
-];
-
 /* ---------------------------------------------------------
    Estado
    --------------------------------------------------------- */
@@ -395,7 +360,8 @@ function carregarObras() {
     }
   }
 
-  const resultado = (lista || DADOS_EXEMPLO).map(normalizarObra);
+  // Sem dados de exemplo: um navegador novo começa vazio e recebe tudo da nuvem após o login
+  const resultado = (lista || []).map(normalizarObra);
   if (!lista || migrou) gravarStorage(resultado);
   if (migrou) setTimeout(() => toast('Dados do antigo Diário de Obra importados ✅'), 400);
   return resultado;
@@ -434,6 +400,21 @@ function chaveNome(v) {
   return txt(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
 }
 
+/** Identificador previsível do cadastro (pelo CNPJ/matrícula ou nome), igual em todos os aparelhos. */
+function uidCadastro(tipo, r) {
+  const slug = (v) => chaveNome(v).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const base = tipo === 'fornecedor'
+    ? (soDigitos(r.cnpj) || slug(r.empresa))
+    : (slug(r.matricula) || slug(r.nome));
+  return base ? `${tipo === 'fornecedor' ? 'forn' : 'fisc'}-${base}` : gerarUid();
+}
+
+/** Garante que o uid não colide com outro item da lista (ex.: duplicata criada de propósito). */
+function uidLivre(tipo, item) {
+  if (cadastros[tipo].some((x) => x.uid === item.uid)) item.uid = gerarUid();
+  return item;
+}
+
 const CAD_CFG = {
   fornecedor: {
     storageKey: CONFIG.storageKeyFornecedores,
@@ -442,7 +423,7 @@ const CAD_CFG = {
     normalizar(raw) {
       const r = raw && typeof raw === 'object' ? raw : {};
       return {
-        uid: txt(r.uid) || gerarUid(),
+        uid: txt(r.uid) || uidCadastro('fornecedor', r),
         empresa: txt(r.empresa),
         cnpj: txt(r.cnpj),
         representante: txt(r.representante),
@@ -474,7 +455,7 @@ const CAD_CFG = {
     normalizar(raw) {
       const r = raw && typeof raw === 'object' ? raw : {};
       return {
-        uid: txt(r.uid) || gerarUid(),
+        uid: txt(r.uid) || uidCadastro('fiscal', r),
         nome: txt(r.nome),
         matricula: txt(r.matricula),
         email: txt(r.email),
@@ -517,7 +498,7 @@ function sincronizarCadastroComObras(tipo, lista = obras) {
     const d = cfg.daObra(o);
     if (cfg.vazio(d)) return;
     if (cadastros[tipo].some((item) => cfg.mesmo(item, d))) return;
-    cadastros[tipo].push(cfg.normalizar(d));
+    cadastros[tipo].push(uidLivre(tipo, cfg.normalizar({ ...d, uid: '' })));
     novos++;
   });
   return novos;
@@ -1673,7 +1654,7 @@ function salvarCadastro(tipo, e) {
       gravarStorage(obras);
     }
   } else {
-    cadastros[tipo].push(dados);
+    cadastros[tipo].push(uidLivre(tipo, dados));
   }
 
   gravarCadastro(tipo);
